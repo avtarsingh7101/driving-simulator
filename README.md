@@ -19,12 +19,12 @@ A lightweight, browser-based driving simulator built entirely with HTML, CSS, an
 
 | Key | Action |
 | :--- | :--- |
-| `W` / `▲` | Accelerate (Gas) |
-| `S` / `▼` | Brake / Reverse |
-| `A` / `◄` | Steer Left |
-| `D` / `►` | Steer Right |
-| `Shift` | Shift Gear Up |
-| `Ctrl` | Shift Gear Down |
+|  `▲` | Accelerate (Gas) |
+|  `▼` | Brake / Reverse |
+| `◄` | Steer Left |
+|  `►` | Steer Right |
+| `W` | Shift Gear Up |
+| `S` | Shift Gear Down |
 | `Spacebar` | Handbrake |
 
 ---
