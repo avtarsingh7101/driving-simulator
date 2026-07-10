@@ -1,0 +1,1773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Velocity Lab — Performance Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+    color: #222; min-height: 100vh; padding: 20px; user-select: none;
+  }
+  h1 { text-align: center; font-weight: 300; margin-bottom: 8px; letter-spacing: 2px; }
+  .sub { text-align: center; color: #888; font-size: 13px; margin-bottom: 24px; letter-spacing: 1px; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; letter-spacing: 1px; background: #111; color: #fff; margin-left: 8px; }
+  .dashboard {
+    max-width: 1100px; margin: 0 auto; background: #fff;
+    border-radius: 24px; padding: 32px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
+  }
+  .gauges { display: flex; justify-content: space-around; align-items: center; gap: 24px; margin-bottom: 32px; flex-wrap: wrap; }
+  .gauge { position: relative; width: 320px; height: 320px; border-radius: 50%;
+    background:
+      radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 38%),
+      radial-gradient(circle at 70% 78%, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0) 45%),
+      radial-gradient(circle at 50% 50%,
+        #ffffff 0%, #f4f6f9 70%, #e2e6ec 78%,
+        #8c9098 81%, #4a4d54 84%, #1c1e22 86%,
+        #5a5e66 89%, #c8ccd2 92%, #f0f2f5 96%, #c2c6cc 100%);
+    box-shadow:
+      0 22px 44px rgba(0,0,0,0.35),
+      0 8px 16px rgba(0,0,0,0.22),
+      inset 0 4px 8px rgba(255,255,255,0.9),
+      inset 0 -6px 14px rgba(0,0,0,0.25),
+      inset 0 0 0 1px rgba(0,0,0,0.4),
+      0 0 0 1px #6a6e76;
+  }
+  .gauge::before {
+    content: ''; position: absolute; inset: 14px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #fefefe 0%, #f6f7f9 60%, #dadde2 100%);
+    box-shadow:
+      inset 0 6px 14px rgba(255,255,255,0.95),
+      inset 0 -8px 18px rgba(0,0,0,0.18),
+      inset 0 0 0 1px rgba(0,0,0,0.08);
+    pointer-events: none; z-index: 0;
+  }
+  .gauge::after {
+    content: ''; position: absolute; inset: 18px; border-radius: 50%;
+    background:
+      radial-gradient(ellipse 70% 45% at 50% 18%, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0) 70%),
+      radial-gradient(ellipse 55% 30% at 50% 88%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 70%);
+    pointer-events: none; z-index: 3;
+  }
+  .gauge svg { position: relative; z-index: 2; width: 100%; height: 100%; }
+  .gauge-label { position: absolute; top: 56%; left: 0; width: 100%; text-align: center; pointer-events: none; z-index: 4; }
+  .gauge-value { font-size: 56px; font-weight: 200; color: #111; line-height: 1; }
+  .gauge-unit { font-size: 14px; color: #888; letter-spacing: 2px; margin-top: 6px; text-transform: uppercase; }
+  .gauge-title { position: absolute; top: 28px; left: 0; width: 100%; text-align: center; font-size: 12px; letter-spacing: 4px; color: #aaa; text-transform: uppercase; }
+
+  .info-row { display: flex; justify-content: space-around; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+  .info-card { flex: 1; min-width: 130px; background: #fafbfc; border: 1px solid #ececec; border-radius: 14px; padding: 14px 18px; text-align: center; }
+  .info-card .lbl { font-size: 11px; color: #999; letter-spacing: 2px; text-transform: uppercase; }
+  .info-card .val { font-size: 22px; font-weight: 300; color: #111; margin-top: 4px; }
+  .controls { background: #fafbfc; border-radius: 16px; padding: 24px; border: 1px solid #ececec; }
+  .ctrl-group { margin-bottom: 18px; }
+  .ctrl-group:last-child { margin-bottom: 0; }
+  .ctrl-head { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; color: #555; letter-spacing: 1px; }
+  .ctrl-head b { color: #111; font-weight: 500; }
+  input[type=range] { width: 100%; -webkit-appearance: none; appearance: none; background: transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(to right, #111, #555); border-radius: 6px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; background: #fff; border: 2px solid #111; border-radius: 50%; margin-top: -8px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+  .keys { display: flex; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .key { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px 14px; font-family: monospace; font-size: 13px; color: #555; box-shadow: 0 2px 0 #e5e5e5; }
+  .key.active { background: #111; color: #fff; border-color: #111; }
+  .gear-indicator { font-size: 32px; font-weight: 300; }
+  .gear-D { color: #2a8f3e; }
+  .gear-bar { display: flex; gap: 3px; justify-content: center; margin-top: 4px; flex-wrap: wrap; }
+  .gear-pip { width: 18px; height: 6px; border-radius: 3px; background: #e0e0e0; }
+  .gear-pip.on { background: #111; }
+  .light-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 18px; align-items: center; }
+  .light {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: #2a2f3a; border: 1px solid #3a4150;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; color: #4a5060; cursor: pointer; user-select: none;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s, transform 0.05s;
+    position: relative;
+  }
+  .light:active { transform: scale(0.94); }
+  .light.head.on  { background:#fff7d6; color:#b8920c; box-shadow: 0 0 18px #ffd84a, 0 0 36px rgba(255,216,74,0.45); }
+  .light.beam.on  { background:#dfeeff; color:#1d5fb0; box-shadow: 0 0 22px #3aa0ff, 0 0 44px rgba(58,160,255,0.5); }
+  .light.brake.on { background:#3a1212; color:#ff4040; box-shadow: 0 0 18px #ff2020, inset 0 0 10px rgba(255,40,40,0.4); }
+  .light.fog.on   { background:#fff2b0; color:#a87b0c; box-shadow: 0 0 14px #f4c542; }
+  .light.turn.on  { background:#2a3a1a; color:#5dff5d; box-shadow: 0 0 18px #4eff4e; }
+  .light.haz.on   { background:#3a2410; color:#ffaa20; box-shadow: 0 0 18px #ff8c10; }
+  .light .lbl-mini { position:absolute; bottom:-14px; font-size:9px; color:#888; letter-spacing:1px; text-transform:uppercase; }
+  body.dark-night { background: radial-gradient(ellipse at 50% -20%, rgba(255,240,180,0.35) 0%, rgba(10,12,20,1) 60%); color: #ddd; transition: background 0.6s, color 0.6s; }
+  #shifterPanel {
+    display: none;
+    position: fixed; right: 28px; bottom: 28px; width: 230px;
+    background: linear-gradient(180deg, #2a2f3a 0%, #1a1d24 100%);
+    border-radius: 18px; padding: 16px 16px 12px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08);
+    border: 1px solid #11141a; z-index: 50; user-select: none;
+  }
+  #shifterPanel .sp-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  #shifterPanel .sp-title { font-size: 11px; letter-spacing: 2px; color: #9aa; text-transform: uppercase; }
+  #shifterPanel .sp-gear { font-size: 20px; font-weight: 600; color: #fff; min-width: 24px; text-align:center; }
+  #shifterPanel .sp-gear.neutral { color: #f1c40f; }
+  #shifterSVG { width: 100%; height: 200px; display: block; cursor: grab; touch-action: none; }
+  #shifterSVG.grabbing { cursor: grabbing; }
+  #shifterPanel .sp-hint { text-align:center; font-size:10px; color:#788; letter-spacing:1px; margin-top:6px; }
+  .timer-state { font-size: 11px; color: #999; margin-top: 4px; letter-spacing: 1px; text-transform: uppercase; }
+  .timer-state.armed { color: #c0392b; }
+  .timer-state.done  { color: #2a8f3e; }
+  .aux-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .aux-row.forces { grid-template-columns: repeat(3, 1fr); }
+  .aux { background: #fafbfc; border: 1px solid #ececec; border-radius: 12px; padding: 10px 14px; }
+  .aux .aux-head { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 1.5px; color: #888; text-transform: uppercase; margin-bottom: 6px; }
+  .aux .aux-val { font-weight: 500; color: #111; font-size: 12px; }
+  .mini-gauge { display: flex; flex-direction: column; align-items: center; background: #fafbfc; border: 1px solid #ececec; border-radius: 12px; padding: 10px 8px 8px; }
+  .mini-gauge .mg-title { font-size: 10px; letter-spacing: 1.5px; color: #888; text-transform: uppercase; margin-bottom: 4px; }
+  .mini-gauge svg { width: 100%; height: 100px; }
+  .mini-gauge .mg-val  { font-size: 18px; font-weight: 300; color: #111; margin-top: -22px; line-height: 1; }
+  .mini-gauge .mg-unit { font-size: 9px; color: #888; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 2px; }
+  .mode-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .mode-btn { flex: 1; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px; cursor: pointer; font-size: 13px; letter-spacing: 1px; color: #555; transition: all 0.15s; min-width: 80px; }
+  .mode-btn:hover { border-color: #999; }
+  .mode-btn.active { background: #111; color: #fff; border-color: #111; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+  .section-title { font-size: 10px; letter-spacing: 2px; color: #aaa; text-transform: uppercase; margin: 8px 0 6px; }
+  @media (max-width: 720px) {
+    .aux-row { grid-template-columns: repeat(2, 1fr); }
+    .aux-row.forces { grid-template-columns: repeat(3, 1fr); }
+    .gauge { width: 260px; height: 260px; }
+    .gauge-value { font-size: 44px; }
+    #shifterPanel { right: 12px; bottom: 12px; width: 200px; }
+  }
+</style>
+</head>
+<body>
+  <h1>VELOCITY LAB <span class="badge" id="modeBadge">EV SIMULATOR</span></h1>
+  <div class="sub">NEWTON II PHYSICS · MULTI-TRANSMISSION · POWER-TO-WEIGHT DYNAMICS · KM/H</div>
+
+  <div class="dashboard">
+    <div class="light-row">
+      <div class="light turn" id="lTurnL" title="Left signal (Q)">◀<span class="lbl-mini">L</span></div>
+      <div class="light head" id="lHead" title="Headlights (H)">☀<span class="lbl-mini">Head</span></div>
+      <div class="light beam" id="lBeam" title="High beam (J)">☼<span class="lbl-mini">Beam</span></div>
+      <div class="light fog"  id="lFog"  title="Fog (F)">≡<span class="lbl-mini">Fog</span></div>
+      <div class="light brake" id="lBrake" title="Brake (auto)">●<span class="lbl-mini">Brake</span></div>
+      <div class="light haz"  id="lHaz"  title="Hazards (V)">△<span class="lbl-mini">Haz</span></div>
+      <div class="light turn" id="lTurnR" title="Right signal (E)">▶<span class="lbl-mini">R</span></div>
+    </div>
+
+    <div class="gauges">
+      <div class="gauge">
+        <div class="gauge-title">Motor RPM × 1000</div>
+        <svg viewBox="-15 -15 330 330">
+          <defs>
+            <linearGradient id="tachoGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#bbb"/><stop offset="70%" stop-color="#444"/><stop offset="100%" stop-color="#c0392b"/>
+            </linearGradient>
+            <linearGradient id="needleRed" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%"  stop-color="#ff5b3f"/><stop offset="50%" stop-color="#c0392b"/><stop offset="100%" stop-color="#7a1d12"/>
+            </linearGradient>
+            <radialGradient id="hubChrome" cx="0.35" cy="0.35" r="0.8">
+              <stop offset="0%"  stop-color="#fff"/><stop offset="35%" stop-color="#aaa"/><stop offset="80%" stop-color="#222"/><stop offset="100%" stop-color="#000"/>
+            </radialGradient>
+            <filter id="needleShadow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur in="SourceAlpha" stdDeviation="2.5"/>
+              <feOffset dx="2" dy="3"/>
+              <feComponentTransfer><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+              <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <filter id="ledGlow" x="-150%" y="-150%" width="400%" height="400%">
+              <feGaussianBlur stdDeviation="2.4" result="b1"/>
+              <feGaussianBlur stdDeviation="5" in="SourceGraphic" result="b2"/>
+              <feMerge>
+                <feMergeNode in="b2"/>
+                <feMergeNode in="b1"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+          <g id="tachoLeds"></g>
+          <circle cx="150" cy="150" r="142" fill="none" stroke="#ccc" stroke-width="3"/>
+          <circle cx="150" cy="150" r="135" fill="none" stroke="#eee" stroke-width="2"/>
+          <path id="tachoArc" d="" fill="none" stroke="url(#tachoGrad)" stroke-width="14" stroke-linecap="round"/>
+          <g id="tachoTicks"></g>
+          <g id="tachoNeedle" filter="url(#needleShadow)">
+            <polygon points="150,55 145,150 144,172 156,172 155,150" fill="url(#needleRed)" stroke="#5a0d05" stroke-width="0.5"/>
+            <polygon points="150,55 150,150 148,165 152,165" fill="#fff" opacity="0.35"/>
+            <circle cx="150" cy="150" r="14" fill="url(#hubChrome)" stroke="#000" stroke-width="0.8"/>
+            <circle cx="150" cy="150" r="4" fill="#000"/>
+          </g>
+        </svg>
+        <div class="gauge-label">
+          <div class="gauge-value" id="rpmVal">0</div>
+          <div class="gauge-unit">RPM</div>
+        </div>
+      </div>
+
+      <div class="gauge">
+        <div class="gauge-title">Speed</div>
+        <svg viewBox="-15 -15 330 330">
+          <defs>
+            <linearGradient id="speedGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#bbb"/><stop offset="100%" stop-color="#111"/>
+            </linearGradient>
+            <linearGradient id="needleDark" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%"  stop-color="#555"/><stop offset="50%" stop-color="#111"/><stop offset="100%" stop-color="#000"/>
+            </linearGradient>
+          </defs>
+          <g id="speedLeds"></g>
+          <circle cx="150" cy="150" r="142" fill="none" stroke="#ccc" stroke-width="3"/>
+          <circle cx="150" cy="150" r="135" fill="none" stroke="#eee" stroke-width="2"/>
+          <path id="speedArc" d="" fill="none" stroke="url(#speedGrad)" stroke-width="14" stroke-linecap="round"/>
+          <g id="speedTicks"></g>
+          <g id="speedNeedle" filter="url(#needleShadow)">
+            <polygon points="150,55 145,150 144,172 156,172 155,150" fill="url(#needleDark)" stroke="#000" stroke-width="0.5"/>
+            <polygon points="150,55 150,150 148,165 152,165" fill="#fff" opacity="0.30"/>
+            <circle cx="150" cy="150" r="14" fill="url(#hubChrome)" stroke="#000" stroke-width="0.8"/>
+            <circle cx="150" cy="150" r="4" fill="#000"/>
+          </g>
+        </svg>
+        <div class="gauge-label">
+          <div class="gauge-value" id="speedVal">0</div>
+          <div class="gauge-unit">KM/H</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-row">
+      <div class="info-card">
+        <div class="lbl">Gear <span id="transModeLbl" style="color:#c0392b;">AUTO</span></div>
+        <div class="val gear-indicator gear-D"><span id="gearVal">1</span><span style="font-size:14px;color:#999;"> / <span id="gearMax">6</span></span></div>
+        <div class="gear-bar" id="gearBar"></div>
+        <div class="timer-state" id="gearSpreadInfo">spread —</div>
+      </div>
+      <div class="info-card"><div class="lbl">Throttle</div><div class="val" id="thrVal">0%</div></div>
+      <div class="info-card"><div class="lbl">Power Out</div><div class="val" id="pwrVal">0 kW</div></div>
+      <div class="info-card"><div class="lbl">P/W</div><div class="val" id="pwVal">0 bhp/t</div></div>
+      <div class="info-card">
+        <div class="lbl">0–100 km/h</div>
+        <div class="val" id="zeroVal">— s</div>
+        <div class="timer-state" id="zeroState">ready</div>
+      </div>
+      <div class="info-card">
+        <div class="lbl">0–200 km/h</div>
+        <div class="val" id="zero200Val">— s</div>
+        <div class="timer-state" id="zero200State">ready</div>
+      </div>
+      <div class="info-card"><div class="lbl">Top Speed</div><div class="val" id="topVal">— km/h</div></div>
+      <div class="info-card">
+        <div class="lbl">Cruise</div>
+        <div class="val" id="cruiseVal">OFF</div>
+        <div class="timer-state" id="cruiseState">C set · [ / ] adj</div>
+      </div>
+      <div class="info-card">
+        <div class="lbl">Efficiency</div>
+        <div class="val" id="effVal">— Wh/km</div>
+        <div class="timer-state"><span id="effDist">0.00 km</span> · <button id="effReset" style="background:none;border:none;color:#c0392b;cursor:pointer;font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:0;">reset</button></div>
+      </div>
+      <div class="info-card">
+        <div class="lbl">Engine Health</div>
+        <div class="val" id="engHealthVal">100%</div>
+        <div class="timer-state" id="engHealthState">nominal</div>
+      </div>
+      <div class="info-card" id="mileageCard" style="display:none;">
+        <div class="lbl">Mileage</div>
+        <div class="val" id="kmplVal">— km/l</div>
+        <div class="timer-state"><span id="fuelUsed">0.00 L</span> · <span id="phevSourceVal">EV</span></div>
+      </div>
+    </div>
+
+    <div class="section-title">Aux · battery &amp; thermals</div>
+    <div class="aux-row" id="miniGauges"></div>
+
+    <div class="section-title">Live forces</div>
+    <div class="aux-row forces" id="forceGauges"></div>
+
+    <div class="aux" style="margin-bottom:16px;">
+      <div class="aux-head"><span>Speed Trace</span><span class="aux-val" id="traceVal">0 km/h · 0.0 s</span></div>
+      <svg id="speedChart" viewBox="0 0 600 80" preserveAspectRatio="none" style="width:100%;height:80px;display:block;background:#fff;border-radius:6px;border:1px solid #f0f0f0;">
+        <polyline id="speedLine" fill="none" stroke="#111" stroke-width="2" points=""/>
+      </svg>
+    </div>
+
+    <div class="aux" style="margin-bottom:24px;">
+      <div class="aux-head"><span>Battery History (timelapse)</span><span class="aux-val" id="histVal">100% · 0:00</span></div>
+      <svg id="battChart" viewBox="0 0 600 80" preserveAspectRatio="none" style="width:100%;height:80px;display:block;background:#fff;border-radius:6px;border:1px solid #f0f0f0;">
+        <polyline id="battLine" fill="none" stroke="#2a8f3e" stroke-width="2" points=""/>
+      </svg>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl-group" id="evPowerGroup">
+        <div class="ctrl-head"><span>EV MOTOR POWER</span><b><span id="evPowerDisp">300</span> kW</b></div>
+        <input type="range" id="evPower" min="0" max="1000" value="520">
+      </div>
+      <div class="ctrl-group" id="icePowerGroup">
+        <div class="ctrl-head"><span>ICE ENGINE POWER</span><b><span id="icePowerDisp">300</span> BHP</b></div>
+        <input type="range" id="icePower" min="0" max="1000" value="520">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>VEHICLE WEIGHT</span><b><span id="wDisp">1500</span> KG</b></div>
+        <input type="range" id="weight" min="100" max="5000" value="1500">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>DRAG COEFFICIENT (Cd)</span><b><span id="cdDisp">0.30</span></b></div>
+        <input type="range" id="cd" min="0.05" max="1.00" step="0.01" value="0.30">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>FRONTAL AREA</span><b><span id="areaDisp">2.20</span> m²</b></div>
+        <input type="range" id="area" min="1.5" max="4.0" step="0.05" value="2.2">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>NUMBER OF GEARS</span><b><span id="gearsDisp">6</span></b></div>
+        <input type="range" id="gearsCount" min="3" max="20" step="1" value="6">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>BATTERY PACK</span><b><span id="packDisp">85</span> kWh</b></div>
+        <input type="range" id="pack" min="1" max="200" value="85">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>TIMELAPSE</span><b><span id="tlDisp">1</span>× <button id="tlReset" style="background:none;border:none;color:#c0392b;cursor:pointer;font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:0;margin-left:8px;">reset batt</button></b></div>
+        <input type="range" id="timelapse" min="1" max="200" value="1">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>THROTTLE HOLD</span><b><span id="thrHoldDisp">0</span>% <button id="thrHoldToggle" style="background:none;border:none;color:#c0392b;cursor:pointer;font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:0;margin-left:8px;">engage</button></b></div>
+        <input type="range" id="thrHold" min="0" max="100" value="0">
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>ENGINE</span><b><button id="engineBtn" style="background:#2a8f3e;color:#fff;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:12px;letter-spacing:1px;">RUNNING — STOP</button></b></div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>TRANSMISSION</span><b id="transDisp">AUTO · D</b></div>
+        <div class="mode-row">
+          <button class="mode-btn active" data-trans="AUTO">AUTO</button>
+          <button class="mode-btn" data-trans="CVT">CVT</button>
+          <button class="mode-btn" data-trans="DCT">DCT</button>
+          <button class="mode-btn" data-trans="MANUAL">MANUAL · H-GATE</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>DRIVETRAIN</span><b id="dtDisp">RWD</b></div>
+        <div class="mode-row">
+          <button class="mode-btn" data-mode="FWD">FWD</button>
+          <button class="mode-btn active" data-mode="RWD">RWD</button>
+          <button class="mode-btn" data-mode="AWD">AWD</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>POWERTRAIN</span><b id="ptDisp">EV — Tesla LDU</b></div>
+        <div class="mode-row">
+          <button class="mode-btn active" data-pt="EV">EV</button>
+          <button class="mode-btn" data-pt="ICE">ICE</button>
+          <button class="mode-btn" data-pt="PHEV">PHEV</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-head"><span>VEHICLE PRESET</span><b style="font-size:12px;color:#999;">tap to load spec</b></div>
+        <div class="mode-row">
+          <button class="mode-btn" id="presetDzire">Suzuki Dzire S (K12 83bhp · 920kg)</button>
+          <button class="mode-btn" id="presetGT">GT — 600bhp · 1450kg</button>
+          <button class="mode-btn" id="presetHyper">Hypercar — 1500bhp · 1380kg</button>
+        </div>
+      </div>
+      <div class="keys">
+        <div class="key" id="kW">W / ↑  Accelerate</div>
+        <div class="key" id="kS">S / ↓  Brake</div>
+        <div class="key" id="kA">A / ←  Left</div>
+        <div class="key" id="kD">D / →  Right</div>
+        <div class="key" id="kR">R  Reset Timer</div>
+        <div class="key" id="kC">C  Cruise Toggle</div>
+        <div class="key" id="kBr">[ / ]  Cruise −/+</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="shifterPanel">
+    <div class="sp-head">
+      <span class="sp-title">Gearbox</span>
+      <span class="sp-gear" id="spGear">N</span>
+    </div>
+    <svg id="shifterSVG" viewBox="0 0 230 200">
+      <g id="gateGfx"></g>
+      <g id="gateLabels"></g>
+      <defs>
+        <radialGradient id="knobGrad" cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0%" stop-color="#777"/><stop offset="55%" stop-color="#333"/><stop offset="100%" stop-color="#111"/>
+        </radialGradient>
+      </defs>
+      <circle id="knob" cx="115" cy="100" r="17" fill="url(#knobGrad)" stroke="#000" stroke-width="1.5"/>
+    </svg>
+    <div class="sp-hint" id="spHint">drag knob to shift</div>
+  </div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════════
+   VELOCITY LAB — integrated EV/ICE/PHEV simulator with multi-transmission,
+   driver-set gear count, continuous Cd, and live force telemetry.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+let MAX_SPEED_DISP = 280;
+const MAX_RPM = 9;
+const REDLINE_RPM = 8000;
+const SHIFT_UP_RPM = 7500;
+const SHIFT_DOWN_RPM = 3200;
+
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+
+/* ── Slider logarithmic mapping for power ── */
+const EV_KW_MIN  = 1, EV_KW_MAX  = 4000;
+const ICE_BHP_MIN = 10, ICE_BHP_MAX = 4000;
+function logSliderToVal(pos, lo, hi){ return lo * Math.pow(hi/lo, pos/1000); }
+function valToLogSlider(val, lo, hi){ return 1000 * Math.log(val/lo) / Math.log(hi/lo); }
+const evPowerEl = $('evPower'), icePowerEl = $('icePower'), wEl = $('weight');
+function evKW(){ return logSliderToVal(+evPowerEl.value, EV_KW_MIN, EV_KW_MAX); }
+function iceBHP(){ return logSliderToVal(+icePowerEl.value, ICE_BHP_MIN, ICE_BHP_MAX); }
+
+/* ── Dynamic aero (Cd + area come from sliders) ── */
+const RHO = 1.225, CRR = 0.012, G = 9.81;
+function CD()   { return +$('cd').value; }
+function AREA() { return +$('area').value; }
+function DRAG_K() { return 0.5 * RHO * CD() * AREA(); }
+const ETA = 0.92;
+const MU_MODE = { FWD: 0.55, RWD: 0.72, AWD: 1.05 };
+let drivetrain = 'RWD';
+let MU = MU_MODE[drivetrain];
+let powertrain = 'EV';
+const IDLE_RPM_ICE = 800;
+const IDLE_KMH_PER_GEAR = 8;
+let phevSource = 'EV';
+let transMode = 'AUTO';
+let prndl = 'D';
+
+/* ── Driver-controllable gear count + per-gear top-speed array ── */
+let userGearCount = 6;
+let GEAR_TOP = [];
+let GEAR_SPREAD = 1;   // overall ratio (1st / top) — exposed for UI
+/* Geometric-progression gear box:
+   - Each upshift drops RPM by the same fraction → every gear re-enters the next
+     power band at the same point, which is the optimal-acceleration arrangement
+     used in real performance gearboxes.
+   - Spread (1st gear ratio ÷ top gear ratio) scales with gear count:
+     N=3 → ~4.15,  N=6 → ~5.8,  N=10 → ~8.0 — matches real-world data
+     (5-spd manual ≈ 4.5, 6-spd ≈ 5.5, 8-spd auto ≈ 7, 10-spd auto ≈ 8).
+   - EV transmissions need less spread (flat torque, single-speed even works),
+     so we trim spread ~18% in EV mode.
+   - First gear top = topSpeed / spread → keeps launch authority consistent
+     across power outputs. */
+function buildGears(topSpeed){
+  const N = userGearCount;
+  const ptMul = powertrain === 'EV' ? 0.82 : 1.0;
+  const spread = Math.max(1.5, (2.5 + N * 0.55) * ptMul);
+  GEAR_SPREAD = spread;
+  const firstGearTop = topSpeed / spread;
+  const r = N > 1 ? Math.pow(spread, 1/(N-1)) : 1;   // common ratio between gears
+  const tops = [];
+  for(let i=1; i<=N; i++) tops.push(firstGearTop * Math.pow(r, i-1));
+  return tops;
+}
+
+/* ── Gauge geometry helpers ── */
+function polar(cx,cy,r,a){ return [cx+r*Math.cos(a), cy+r*Math.sin(a)]; }
+function arcPath(cx,cy,r,sA,eA){
+  const [x1,y1]=polar(cx,cy,r,sA), [x2,y2]=polar(cx,cy,r,eA);
+  const large = (eA-sA)>Math.PI?1:0;
+  return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
+}
+const START = Math.PI*0.75, END = Math.PI*2.25, SWEEP = END-START;
+
+function buildTicks(groupId, count, maxVal, redlineFrac){
+  const g = $(groupId); g.innerHTML = '';
+  for(let i=0;i<=count;i++){
+    const t = i/count;
+    const a = START + t*SWEEP;
+    const isMajor = i % Math.max(1,Math.floor(count/10)) === 0;
+    const r1=122, r2 = isMajor?108:116;
+    const [x1,y1]=polar(150,150,r1,a), [x2,y2]=polar(150,150,r2,a);
+    const color = (redlineFrac && t>=redlineFrac) ? '#c0392b' : '#666';
+    const ln = document.createElementNS(NS,'line');
+    ln.setAttribute('x1',x1); ln.setAttribute('y1',y1);
+    ln.setAttribute('x2',x2); ln.setAttribute('y2',y2);
+    ln.setAttribute('stroke',color); ln.setAttribute('stroke-width', isMajor?2:1);
+    g.appendChild(ln);
+    if(isMajor){
+      const [lx,ly]=polar(150,150,92,a);
+      const tx = document.createElementNS(NS,'text');
+      tx.setAttribute('x',lx); tx.setAttribute('y',ly+4);
+      tx.setAttribute('text-anchor','middle');
+      tx.setAttribute('font-size','11'); tx.setAttribute('fill','#777');
+      tx.textContent = Math.round(t*maxVal);
+      g.appendChild(tx);
+    }
+  }
+}
+function niceSpeedStep(maxVal){
+  const steps = [10, 20, 25, 50];
+  for(const s of steps){ if(maxVal/s <= 14) return s; }
+  return 50;
+}
+function rebuildSpeedTicks(maxVal){
+  const step = niceSpeedStep(maxVal);
+  const count = Math.ceil(maxVal/step);
+  MAX_SPEED_DISP = count * step;
+  const g = $('speedTicks'); g.innerHTML = '';
+  const totalMinor = count * 2;
+  for(let i=0;i<=totalMinor;i++){
+    const t = i/totalMinor;
+    const a = START + t*SWEEP;
+    const isMajor = i % 2 === 0;
+    const r1 = 122, r2 = isMajor ? 108 : 116;
+    const [x1,y1] = polar(150,150,r1,a), [x2,y2] = polar(150,150,r2,a);
+    const ln = document.createElementNS(NS,'line');
+    ln.setAttribute('x1',x1); ln.setAttribute('y1',y1);
+    ln.setAttribute('x2',x2); ln.setAttribute('y2',y2);
+    ln.setAttribute('stroke','#666'); ln.setAttribute('stroke-width', isMajor?2:1);
+    g.appendChild(ln);
+    if(isMajor){
+      const [lx,ly] = polar(150,150,92,a);
+      const tx = document.createElementNS(NS,'text');
+      tx.setAttribute('x',lx); tx.setAttribute('y',ly+4);
+      tx.setAttribute('text-anchor','middle');
+      tx.setAttribute('font-size','11'); tx.setAttribute('fill','#777');
+      tx.textContent = (i/2) * step;
+      g.appendChild(tx);
+    }
+  }
+}
+rebuildSpeedTicks(MAX_SPEED_DISP);
+buildTicks('tachoTicks', 9, MAX_RPM, 8/9);
+$('speedArc').setAttribute('d', arcPath(150,150,128,START,END));
+$('tachoArc').setAttribute('d', arcPath(150,150,128,START,END));
+function setNeedle(id, frac){
+  frac = Math.max(0, Math.min(1, frac));
+  const a = START + frac*SWEEP;
+  $(id).setAttribute('transform', `rotate(${a*180/Math.PI + 90} 150 150)`);
+}
+
+/* ═══ LED ring — needle-based lighting outside each gauge ═══
+   Each LED is a circle just outside the outer gauge ring. LEDs light up
+   sequentially as the value rises; color grades from safe → warn → redline. */
+const LED_COUNT = 34, LED_RADIUS = 158;
+function tachoLedColor(t){
+  if(t < 0.55) return '#3ae564';   // green
+  if(t < 0.78) return '#f5c53a';   // amber
+  if(t < 0.90) return '#ff8020';   // orange
+  return '#ff2020';                // redline red
+}
+function speedLedColor(t){
+  if(t < 0.50) return '#4aa8ff';   // blue
+  if(t < 0.78) return '#4de5d9';   // cyan
+  if(t < 0.90) return '#ffe14a';   // yellow
+  return '#ff4040';                // top-speed red
+}
+function buildLedRing(groupId, colorFn){
+  const g = $(groupId); g.innerHTML = '';
+  g._leds = [];
+  for(let i=0;i<LED_COUNT;i++){
+    const t = i/(LED_COUNT-1);
+    const a = START + t*SWEEP;
+    const [x,y] = polar(150, 150, LED_RADIUS, a);
+    const c = document.createElementNS(NS,'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 3.4);
+    c.setAttribute('fill', '#141620');
+    c.setAttribute('stroke', '#080a10');
+    c.setAttribute('stroke-width', '0.6');
+    g.appendChild(c);
+    g._leds.push({ el: c, t, color: colorFn(t), on: false });
+  }
+}
+function updateLedRing(groupId, frac){
+  const g = $(groupId);
+  if(!g || !g._leds) return;
+  for(const led of g._leds){
+    const want = frac >= led.t - 0.008;
+    if(want !== led.on){
+      led.on = want;
+      if(want){
+        led.el.setAttribute('fill', led.color);
+        led.el.setAttribute('filter', 'url(#ledGlow)');
+        led.el.setAttribute('r', 3.9);
+      } else {
+        led.el.setAttribute('fill', '#141620');
+        led.el.removeAttribute('filter');
+        led.el.setAttribute('r', 3.4);
+      }
+    }
+  }
+}
+buildLedRing('tachoLeds', tachoLedColor);
+buildLedRing('speedLeds', speedLedColor);
+
+/* ═══ Mini gauges — temperatures & battery ═══ */
+const MINI = [
+  { id: 'batt', title: 'Battery', unit: '%',  min: 0,  max: 100, redFrom: null, greenZone: true },
+  { id: 'mot',  title: 'Motor',   unit: '°C', min: 25, max: 150, redFrom: 0.75 },
+  { id: 'inv',  title: 'Inverter',unit: '°C', min: 25, max: 150, redFrom: 0.75 },
+  { id: 'tire', title: 'Tire',    unit: '°C', min: 25, max: 150, redFrom: 0.75 },
+];
+function buildMiniGauges(hostId, list){
+  const host = $(hostId); host.innerHTML = '';
+  list.forEach(m => {
+    const wrap = document.createElement('div');
+    wrap.className = 'mini-gauge';
+    wrap.innerHTML = `
+      <div class="mg-title">${m.title}</div>
+      <svg viewBox="0 0 200 120">
+        <path d="M 20 110 A 80 80 0 0 1 180 110" fill="none" stroke="#eee" stroke-width="8"/>
+        <g id="mini_${m.id}_ticks"></g>
+        <g id="mini_${m.id}_needle">
+          <line x1="100" y1="110" x2="100" y2="45" stroke="${m.color||'#c0392b'}" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="100" cy="110" r="6" fill="#111"/>
+        </g>
+      </svg>
+      <div class="mg-val" id="mini_${m.id}_val">—</div>
+      <div class="mg-unit">${m.unit}</div>
+    `;
+    host.appendChild(wrap);
+    const tg = $(`mini_${m.id}_ticks`);
+    const SA = Math.PI, EA = 2*Math.PI, SW = EA - SA;
+    for(let i=0;i<=10;i++){
+      const t = i/10;
+      const a = SA + t*SW;
+      const isMajor = i % 2 === 0;
+      const r1 = 80, r2 = isMajor ? 68 : 74;
+      const x1 = 100 + r1*Math.cos(a), y1 = 110 + r1*Math.sin(a);
+      const x2 = 100 + r2*Math.cos(a), y2 = 110 + r2*Math.sin(a);
+      const red = m.redFrom && t >= m.redFrom;
+      const ln = document.createElementNS(NS,'line');
+      ln.setAttribute('x1',x1); ln.setAttribute('y1',y1);
+      ln.setAttribute('x2',x2); ln.setAttribute('y2',y2);
+      ln.setAttribute('stroke', red ? '#c0392b' : '#777');
+      ln.setAttribute('stroke-width', isMajor?1.5:0.8);
+      tg.appendChild(ln);
+    }
+  });
+}
+buildMiniGauges('miniGauges', MINI);
+
+/* Live force gauges */
+const FORCE_GAUGES = [
+  { id: 'fdrive', title: 'Drive Force', unit: 'N', color: '#2a8f3e' },
+  { id: 'fdrag',  title: 'Aero Drag',   unit: 'N', color: '#c0392b' },
+  { id: 'froll',  title: 'Rolling Res', unit: 'N', color: '#d4a017' },
+];
+buildMiniGauges('forceGauges', FORCE_GAUGES);
+
+function setMiniNeedle(id, frac, color){
+  frac = Math.max(0, Math.min(1, frac));
+  const deg = frac*180 - 90;
+  const n = $(`mini_${id}_needle`);
+  n.setAttribute('transform', `rotate(${deg} 100 110)`);
+  if(color) n.firstElementChild.setAttribute('stroke', color);
+}
+
+/* ═══ Driving state ═══ */
+let throttle=0, brake=0, steer=0;
+let lastAutoThrottle = 0;
+let cvtRatioKmh = 25;
+let speed=0, gear=1, shiftCooldown=0;
+let dispRpm=0, dispSpeed=0;
+// Needle physics: spring–damper gives real analog gauge feel (fast rise, slight overshoot, settle)
+let dispRpmVel = 0, dispSpeedVel = 0;
+const RPM_SPRING = 260, RPM_DAMP = 22;      // stiff + snappy — twitchy tacho like a real V8
+const SPD_SPRING = 90,  SPD_DAMP = 16;      // softer — heavier speedo needle
+let cruiseOn = false, cruiseTarget = 0;
+let tripEnergyKWh = 0, tripDistanceKm = 0, tripFuelL = 0;
+let dispWhKm = null, dispKmpl = null;
+let simTime = 0;
+let battHistory = [], speedHistory = [];
+const HIST_MAX = 600;
+let battery = 100, motorTemp = 25, invTemp = 25, tireTemp = 20;
+const AMBIENT = 20;
+let freeRev = 0;
+let engineHealth = 100, engineBlown = false, engineOn = true;
+const lights = { head:false, beam:false, fog:false, left:false, right:false, haz:false };
+let throttleHoldOn = false;
+function heldThrottle(){ return (+$('thrHold').value) / 100; }
+const BSFC_L_PER_KWH = 0.36;
+const keys = {};
+
+/* ═══ Power curve per powertrain ═══ */
+function powerCurve(rpmFrac){
+  const r = Math.max(0, rpmFrac);
+  if(powertrain === 'EV'){
+    if(r < 0.25) return 0.15 + r*3.4;
+    if(r < 0.80) return 1.0;
+    return Math.max(0.65, 1.0 - (r - 0.80) * 1.75);
+  }
+  if(r < 0.10) return 0.08;
+  const rise = Math.min(1, (r - 0.10) / 0.75);
+  const peak = Math.pow(rise, 0.85);
+  const fall = r > 0.85 ? Math.max(0.55, 1 - (r-0.85)*3) : 1;
+  return peak * fall;
+}
+
+function estimateTopSpeed(kW, weight){
+  let lo = 1, hi = 200;
+  for(let i=0;i<60;i++){
+    const v = (lo+hi)/2;
+    const F_drive = (kW*1000*ETA)/v;
+    const F_drag  = DRAG_K() * v*v;
+    const F_rr    = CRR * weight * G;
+    if(F_drive > F_drag + F_rr) lo = v; else hi = v;
+  }
+  return ((lo+hi)/2) * 3.6;
+}
+
+/* ═══ Lights ═══ */
+let blinkPhase = false;
+setInterval(()=>{ blinkPhase = !blinkPhase; renderLights(); }, 420);
+function renderLights(){
+  const brakeOn = brake > 0.05;
+  $('lHead').classList.toggle('on', lights.head);
+  $('lBeam').classList.toggle('on', lights.beam);
+  $('lFog').classList.toggle('on', lights.fog);
+  $('lBrake').classList.toggle('on', brakeOn);
+  $('lTurnL').classList.toggle('on', (lights.left || lights.haz) && blinkPhase);
+  $('lTurnR').classList.toggle('on', (lights.right || lights.haz) && blinkPhase);
+  $('lHaz').classList.toggle('on', lights.haz && blinkPhase);
+  document.body.classList.toggle('dark-night', lights.beam);
+}
+
+/* ═══ Keyboard ═══ */
+window.addEventListener('keydown', e=>{
+  const k = e.key.toLowerCase();
+  keys[k]=true;
+  initSound(); if(audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+  if(k==='r'){ resetTimer(); }
+  if(k==='c'){
+    cruiseOn = !cruiseOn;
+    if(cruiseOn) cruiseTarget = Math.max(20, Math.round(speed));
+  }
+  if(k===']' || k==='='){ if(cruiseOn) cruiseTarget = Math.min(MAX_SPEED_DISP, cruiseTarget + 5); }
+  if(k==='[' || k==='-'){ if(cruiseOn) cruiseTarget = Math.max(0, cruiseTarget - 5); }
+  if(k==='h' && !e.repeat){ lights.head = !lights.head; if(!lights.head) lights.beam = false; renderLights(); }
+  if(k==='j' && !e.repeat){ lights.beam = !lights.beam; if(lights.beam) lights.head = true; renderLights(); }
+  if(k==='f' && !e.repeat){ lights.fog = !lights.fog; renderLights(); }
+  if(k==='q' && !e.repeat){ lights.left = !lights.left; lights.right = false; renderLights(); }
+  if(k==='e' && !e.repeat){ lights.right = !lights.right; lights.left = false; renderLights(); }
+  if(k==='v' && !e.repeat){ lights.haz = !lights.haz; renderLights(); }
+  if(transMode === 'MANUAL' && (k === 'w' || k === 's') && !e.repeat && !shiftAnim){
+    const dir = k === 'w' ? 1 : -1;
+    const target = inNeutral ? (dir>0?1:gateGearCount) : gear + dir;
+    if(isLegalShift(target)) startShiftAnim(target);
+    e.preventDefault();
+  }
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+});
+window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()]=false; });
+function pressed(...ks){ return ks.some(k=>keys[k]); }
+
+/* ═══ UI bindings ═══ */
+$('effReset').addEventListener('click', ()=> { tripEnergyKWh = 0; tripDistanceKm = 0; tripFuelL = 0; dispWhKm = null; dispKmpl = null; });
+$('thrHold').addEventListener('input', ()=> { $('thrHoldDisp').textContent = $('thrHold').value; });
+$('thrHoldToggle').addEventListener('click', ()=> {
+  throttleHoldOn = !throttleHoldOn;
+  $('thrHoldToggle').textContent = throttleHoldOn ? 'release' : 'engage';
+  $('thrHoldToggle').style.color = throttleHoldOn ? '#2a8f3e' : '#c0392b';
+});
+$('engineBtn').addEventListener('click', ()=> {
+  const b = $('engineBtn');
+  if(engineBlown){
+    engineBlown = false; engineHealth = 100; engineOn = true;
+    b.textContent = 'RUNNING — STOP'; b.style.background = '#2a8f3e';
+    return;
+  }
+  engineOn = !engineOn;
+  b.textContent = engineOn ? 'RUNNING — STOP' : 'STOPPED — START';
+  b.style.background = engineOn ? '#2a8f3e' : '#c0392b';
+  if(!engineOn){ throttleHoldOn = false; $('thrHoldToggle').textContent = 'engage'; $('thrHoldToggle').style.color = '#c0392b'; }
+});
+$('pack').addEventListener('input', ()=> { $('packDisp').textContent = $('pack').value; });
+$('timelapse').addEventListener('input', ()=> { $('tlDisp').textContent = $('timelapse').value; });
+$('tlReset').addEventListener('click', ()=> {
+  battery = 100; battHistory = []; speedHistory = []; simTime = 0;
+  tripEnergyKWh = 0; tripDistanceKm = 0; tripFuelL = 0; dispWhKm = null; dispKmpl = null;
+});
+evPowerEl.addEventListener('input', ()=> { $('evPowerDisp').textContent = Math.round(evKW()); resetTimer(); });
+icePowerEl.addEventListener('input', ()=> { $('icePowerDisp').textContent = Math.round(iceBHP()); resetTimer(); });
+wEl.addEventListener('input', ()=> { $('wDisp').textContent = wEl.value; resetTimer(); });
+$('cd').addEventListener('input', ()=> { $('cdDisp').textContent = (+$('cd').value).toFixed(2); resetTimer(); });
+$('area').addEventListener('input', ()=> { $('areaDisp').textContent = (+$('area').value).toFixed(2); resetTimer(); });
+$('gearsCount').addEventListener('input', ()=> {
+  userGearCount = +$('gearsCount').value;
+  $('gearsDisp').textContent = userGearCount;
+  if(gear > userGearCount) gear = userGearCount;
+  if(transMode === 'MANUAL') buildGate();
+  resetTimer();
+});
+
+document.querySelectorAll('.mode-btn[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn[data-mode]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    drivetrain = btn.dataset.mode;
+    MU = MU_MODE[drivetrain];
+    $('dtDisp').textContent = drivetrain;
+    resetTimer();
+  });
+});
+function applyPowertrainSpec(){
+  $('evPowerGroup').style.display   = (powertrain === 'EV' || powertrain === 'PHEV') ? '' : 'none';
+  $('icePowerGroup').style.display  = (powertrain === 'ICE' || powertrain === 'PHEV') ? '' : 'none';
+  if(powertrain === 'EV'){ $('mileageCard').style.display = 'none'; }
+  else if(powertrain === 'ICE'){ $('mileageCard').style.display = 'none'; }
+  else { $('pack').value = 15; $('packDisp').textContent = 15; phevSource = 'EV'; $('mileageCard').style.display = ''; }
+}
+document.querySelectorAll('.mode-btn[data-pt]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn[data-pt]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    powertrain = btn.dataset.pt;
+    $('ptDisp').textContent = powertrain === 'EV' ? 'EV — Tesla LDU'
+      : powertrain === 'ICE' ? 'ICE — V8 Petrol'
+      : 'PHEV — Dzire K12 + EV motor (15kWh)';
+    $('modeBadge').textContent = powertrain === 'EV' ? 'EV SIMULATOR'
+      : powertrain === 'ICE' ? 'ICE SIMULATOR' : 'PHEV SIMULATOR';
+    applyPowertrainSpec();
+    resetTimer();
+  });
+});
+
+function refreshTransUI(){
+  $('transDisp').textContent = transMode === 'MANUAL' ? ('MANUAL · ' + userGearCount + '-SPEED') : (transMode + ' · ' + prndl);
+  $('transModeLbl').textContent = transMode === 'MANUAL' ? 'MANUAL' : (transMode+' '+prndl);
+  $('shifterPanel').style.display = 'block';
+  if(transMode === 'MANUAL'){ buildGate(); engageFromKnob(); $('spHint').textContent = 'drag knob · W = upshift · S = downshift'; }
+  else if(transMode === 'AUTO'){ buildAutoStick(); $('spHint').textContent = 'drag PRNDL stick'; }
+  else if(transMode === 'CVT'){ buildCVTDial(); $('spHint').textContent = 'rotate dial · P · R · N · D'; }
+  else if(transMode === 'DCT'){ buildDCTSwitch(); $('spHint').textContent = 'flick R / N / D · tap P to park'; }
+}
+document.querySelectorAll('.mode-btn[data-trans]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn[data-trans]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    transMode = btn.dataset.trans;
+    refreshTransUI();
+  });
+});
+
+/* ═══════════════ Shifter panel (H-gate + PRNDL + CVT + DCT) ═══════════════ */
+const KNOB_R = 17;
+let gateCols = [];
+let gateTopY = 40, gateBotY = 168, gateNeutralY = 104;
+let gateMinX = 0, gateMaxX = 0, gateGearCount = 0;
+let knobX = 115, knobY = gateNeutralY;
+let dragging = false, inNeutral = true, shiftAnim = null;
+let panelMode = 'AUTO';
+const PRNDL_BY_MODE = { AUTO: ['P','R','N','D','L'], CVT: ['P','R','N','D'], DCT: ['P','R','N','D'] };
+let prndlDetents = [];
+let cvtAngle = -90;
+const PRNDL_COL = { P:'#5fd075', R:'#ff6b6b', N:'#f1c40f', D:'#5fc4ff', L:'#c0a0ff' };
+
+function el(name, attrs){ const e = document.createElementNS(NS, name); for(const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function clearShifter(){
+  $('gateGfx').innerHTML = ''; $('gateLabels').innerHTML = ''; prndlDetents = [];
+  $('shifterSVG').setAttribute('viewBox','0 0 230 200');
+  $('shifterPanel').style.width = '230px';
+}
+function buildAutoStick(){
+  panelMode = 'AUTO'; clearShifter();
+  const gfx=$('gateGfx'), lbl=$('gateLabels'), cx=80, top=28, bot=178;
+  gfx.appendChild(el('rect',{x:cx-28,y:top-10,width:56,height:bot-top+20,rx:14,fill:'#0a0c12',stroke:'#2a2f3a'}));
+  gfx.appendChild(el('line',{x1:cx,y1:top,x2:cx,y2:bot,stroke:'#1c1f28','stroke-width':18,'stroke-linecap':'round'}));
+  PRNDL_BY_MODE.AUTO.forEach((p,i) => {
+    const y = top + (bot-top) * i / 4;
+    prndlDetents.push({x:cx, y, label:p});
+    gfx.appendChild(el('circle',{cx, cy:y, r:3.5, fill:'#444'}));
+    const t = el('text',{x:cx+22, y:y+4,'text-anchor':'start','font-size':15,'font-weight':700,fill:PRNDL_COL[p]});
+    t.textContent = p; lbl.appendChild(t);
+  });
+  const title = el('text',{x:cx, y:14,'text-anchor':'middle','font-size':9,fill:'#788','letter-spacing':2}); title.textContent='PRNDL'; lbl.appendChild(title);
+  const i = PRNDL_BY_MODE.AUTO.indexOf(prndl);
+  knobX=cx; knobY=prndlDetents[i>=0?i:3].y; updateKnobGfx();
+}
+function buildCVTDial(){
+  panelMode = 'CVT'; clearShifter();
+  const gfx=$('gateGfx'), lbl=$('gateLabels'), cx=115, cy=100, R=58;
+  gfx.appendChild(el('circle',{cx,cy,r:R+12,fill:'#0a0c12',stroke:'#2a2f3a','stroke-width':2}));
+  gfx.appendChild(el('circle',{cx,cy,r:R,fill:'none',stroke:'#1c1f28','stroke-width':20}));
+  const positions = [['P',-90],['R',0],['N',90],['D',180]];
+  positions.forEach(([p,deg]) => {
+    const rad = deg*Math.PI/180;
+    const x = cx + (R+0)*Math.cos(rad), y = cy + (R+0)*Math.sin(rad);
+    prndlDetents.push({x, y, angle: deg, label: p});
+    gfx.appendChild(el('circle',{cx:x, cy:y, r:3.5, fill:'#444'}));
+    const tx = cx + (R+22)*Math.cos(rad), ty = cy + (R+22)*Math.sin(rad);
+    const t = el('text',{x:tx, y:ty+4,'text-anchor':'middle','font-size':15,'font-weight':700,fill:PRNDL_COL[p]});
+    t.textContent = p; lbl.appendChild(t);
+  });
+  const title = el('text',{x:cx, y:14,'text-anchor':'middle','font-size':9,fill:'#788','letter-spacing':2}); title.textContent='CVT DIAL'; lbl.appendChild(title);
+  const cur = prndlDetents.find(d => d.label === prndl) || prndlDetents[0];
+  knobX = cur.x; knobY = cur.y; cvtAngle = cur.angle; updateKnobGfx();
+}
+function buildDCTSwitch(){
+  panelMode = 'DCT'; clearShifter();
+  const gfx=$('gateGfx'), lbl=$('gateLabels');
+  gfx.appendChild(el('rect',{x:18,y:18,width:194,height:170,rx:12,fill:'#0a0c12',stroke:'#2a2f3a'}));
+  gfx.appendChild(el('rect',{x:26,y:46,width:30,height:110,rx:8,fill:'#13161c',stroke:'#2a2f3a'}));
+  gfx.appendChild(el('rect',{x:174,y:46,width:30,height:110,rx:8,fill:'#13161c',stroke:'#2a2f3a'}));
+  const m1=el('text',{x:41,y:108,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#888'}); m1.textContent='−'; lbl.appendChild(m1);
+  const m2=el('text',{x:189,y:108,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#888'}); m2.textContent='+'; lbl.appendChild(m2);
+  const pBtn = el('rect',{x:90,y:28,width:50,height:22,rx:6,fill:prndl==='P'?'#1f4a26':'#13161c',stroke:'#2a2f3a','data-pbutton':'1'});
+  pBtn.style.cursor='pointer'; gfx.appendChild(pBtn);
+  const pT = el('text',{x:115,y:44,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#5fd075'}); pT.textContent='P'; pT.style.pointerEvents='none'; lbl.appendChild(pT);
+  gfx.appendChild(el('line',{x1:115,y1:70,x2:115,y2:170,stroke:'#1c1f28','stroke-width':16,'stroke-linecap':'round'}));
+  const positions = [['R',70],['N',120],['D',170]];
+  positions.forEach(([p,y]) => {
+    prndlDetents.push({x:115, y, label:p});
+    gfx.appendChild(el('circle',{cx:115, cy:y, r:3.5, fill:'#444'}));
+    const t = el('text',{x:142, y:y+4,'text-anchor':'start','font-size':14,'font-weight':700,fill:PRNDL_COL[p]});
+    t.textContent = p; lbl.appendChild(t);
+  });
+  const title = el('text',{x:115, y:14,'text-anchor':'middle','font-size':9,fill:'#788','letter-spacing':2}); title.textContent='DCT'; lbl.appendChild(title);
+  const cur = prndl === 'P' ? {x:115,y:120} : (prndlDetents.find(d=>d.label===prndl) || prndlDetents[2]);
+  knobX = cur.x; knobY = cur.y; updateKnobGfx();
+}
+function applyAutoFromKnob(){
+  let best=0, bd=Infinity;
+  prndlDetents.forEach((d,i)=>{ const v=Math.abs(knobY-d.y); if(v<bd){bd=v;best=i;} });
+  prndl = prndlDetents[best].label;
+  knobX = prndlDetents[best].x; knobY = prndlDetents[best].y;
+  updateKnobGfx();
+  if(prndl === 'L') gear = 1;
+  refreshTransUI();
+}
+function applyCVTFromKnob(){
+  let best=0, bd=Infinity;
+  prndlDetents.forEach((d,i)=>{ const v=(knobX-d.x)**2+(knobY-d.y)**2; if(v<bd){bd=v;best=i;} });
+  prndl = prndlDetents[best].label;
+  knobX = prndlDetents[best].x; knobY = prndlDetents[best].y;
+  cvtAngle = prndlDetents[best].angle;
+  updateKnobGfx(); refreshTransUI();
+}
+function applyDCTFromKnob(){
+  let best=2, bd=Infinity;
+  prndlDetents.forEach((d,i)=>{ const v=Math.abs(knobY-d.y); if(v<bd){bd=v;best=i;} });
+  prndl = prndlDetents[best].label;
+  knobX = 115; knobY = prndlDetents[best].y;
+  updateKnobGfx(); refreshTransUI();
+}
+function buildGate(){
+  panelMode = 'GATE';
+  const n = userGearCount;
+  gateGearCount = n;
+  const cols = Math.ceil(n/2);
+  // Fixed 250px cap — layout adapts spacing/label/knob size to fit up to 20 gears
+  const svgW = 250;
+  const sidePad = cols >= 9 ? 12 : cols >= 6 ? 16 : 20;
+  const left = sidePad, right = svgW - sidePad;
+  const span = cols > 1 ? (right-left)/(cols-1) : 0;
+  gateCols = [];
+  for(let c=0;c<cols;c++) gateCols.push(cols>1 ? left + c*span : (left+right)/2);
+  gateMinX = gateCols[0]; gateMaxX = gateCols[gateCols.length-1];
+  $('shifterSVG').setAttribute('viewBox', `0 0 ${svgW} 200`);
+  $('shifterPanel').style.width = svgW + 'px';
+
+  // Adaptive sizing based on column density
+  const railW = cols >= 9 ? 8 : cols >= 7 ? 11 : cols >= 5 ? 14 : 16;
+  const labelSize = cols >= 9 ? 9 : cols >= 7 ? 10 : cols >= 5 ? 12 : 13;
+  const knobR = cols >= 9 ? 9 : cols >= 7 ? 12 : cols >= 5 ? 14 : 17;
+  $('knob').setAttribute('r', knobR);
+
+  const gfx = $('gateGfx'); gfx.innerHTML = '';
+  const lbl = $('gateLabels'); lbl.innerHTML = '';
+  const addRail = (x1,y1,x2,y2) => {
+    const ln = document.createElementNS(NS,'line');
+    ln.setAttribute('x1',x1); ln.setAttribute('y1',y1);
+    ln.setAttribute('x2',x2); ln.setAttribute('y2',y2);
+    ln.setAttribute('stroke','#0d0f13'); ln.setAttribute('stroke-width',railW); ln.setAttribute('stroke-linecap','round');
+    gfx.appendChild(ln);
+  };
+  addRail(gateMinX, gateNeutralY, gateMaxX, gateNeutralY);
+  gateCols.forEach((x,c) => {
+    const topGear = 2*c+1, botGear = 2*c+2;
+    const hasTop = topGear <= n, hasBot = botGear <= n;
+    const y1 = hasTop ? gateTopY : gateNeutralY;
+    const y2 = hasBot ? gateBotY : gateNeutralY;
+    addRail(x, y1, x, y2);
+    if(hasTop) addLabel(lbl, x, gateTopY-10, topGear, null, labelSize);
+    if(hasBot) addLabel(lbl, x, gateBotY+labelSize+6, botGear, null, labelSize);
+  });
+  addLabel(lbl, (gateMinX+gateMaxX)/2, gateNeutralY-18, 'N', '#f1c40f', labelSize+1);
+  clampKnob();
+}
+function addLabel(g, x, y, txt, color, size){
+  const t = document.createElementNS(NS,'text');
+  t.setAttribute('x',x); t.setAttribute('y',y); t.setAttribute('text-anchor','middle');
+  t.setAttribute('font-size', size || 13); t.setAttribute('font-weight','600');
+  t.setAttribute('fill', color || '#aab');
+  t.textContent = txt; g.appendChild(t);
+}
+function projectToGate(px, py){
+  const segs = [];
+  segs.push([gateMinX, gateNeutralY, gateMaxX, gateNeutralY]);
+  gateCols.forEach((x,c) => {
+    const topGear=2*c+1, botGear=2*c+2;
+    const y1 = topGear<=gateGearCount ? gateTopY : gateNeutralY;
+    const y2 = botGear<=gateGearCount ? gateBotY : gateNeutralY;
+    segs.push([x,y1,x,y2]);
+  });
+  let best=null, bestD=Infinity;
+  for(const [x1,y1,x2,y2] of segs){
+    const dx=x2-x1, dy=y2-y1, L2=dx*dx+dy*dy;
+    let t = L2 ? ((px-x1)*dx+(py-y1)*dy)/L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const cx=x1+t*dx, cy=y1+t*dy;
+    const d=(px-cx)**2+(py-cy)**2;
+    if(d<bestD){ bestD=d; best={x:cx,y:cy}; }
+  }
+  return best;
+}
+function clampKnob(){ const p = projectToGate(knobX, knobY); knobX=p.x; knobY=p.y; updateKnobGfx(); }
+function updateKnobGfx(){ $('knob').setAttribute('cx', knobX); $('knob').setAttribute('cy', knobY); }
+function isLegalShift(target){
+  if(target < 1 || target > gateGearCount) return false;
+  if(Math.abs(target - gear) > 1 && !inNeutral) return false;
+  const gearTopCur = GEAR_TOP[target-1] || (speed + 1);
+  const targetRpm = (speed / gearTopCur) * REDLINE_RPM;
+  if(targetRpm >= MAX_RPM*1000 * 0.98) return false;
+  return true;
+}
+function engageFromKnob(){
+  let col=0, cd=Infinity;
+  gateCols.forEach((x,c)=>{ const d=Math.abs(knobX-x); if(d<cd){cd=d;col=c;} });
+  const nearCol = cd < 12;
+  const onTopRail = Math.abs(knobY - gateTopY) < 8;
+  const onBotRail = Math.abs(knobY - gateBotY) < 8;
+  let candidate = null;
+  if(nearCol && onTopRail && (2*col+1) <= gateGearCount) candidate = 2*col+1;
+  else if(nearCol && onBotRail && (2*col+2) <= gateGearCount) candidate = 2*col+2;
+  if(candidate !== null && isLegalShift(candidate)){ gear = candidate; inNeutral = false; }
+  else { inNeutral = true; }
+}
+function startShiftAnim(targetGear){
+  const tCol = Math.floor((targetGear-1)/2);
+  const tX = gateCols[tCol];
+  const tY = (targetGear % 2 === 1) ? gateTopY : gateBotY;
+  const pts = [{x:knobX, y:knobY}];
+  if(Math.abs(knobY - gateNeutralY) > 1) pts.push({x: knobX, y: gateNeutralY});
+  if(Math.abs(knobX - tX) > 1) pts.push({x: tX, y: gateNeutralY});
+  pts.push({x: tX, y: tY});
+  const lens = []; let total = 0;
+  for(let i=1;i<pts.length;i++){
+    const d = Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y);
+    lens.push(d); total += d;
+  }
+  const dur = Math.max(0.12, Math.min(0.45, total/420));
+  shiftAnim = { pts, lens, total, dur, t0: performance.now()/1000, targetGear };
+  inNeutral = true;
+}
+function tickShiftAnim(now){
+  if(!shiftAnim) return;
+  const a = shiftAnim;
+  const u = Math.min(1, (now/1000 - a.t0) / a.dur);
+  let acc = 0, segIdx = 0, segU = 0;
+  for(let i=0;i<a.lens.length;i++){
+    const segFrac = a.lens[i] / a.total;
+    if(u <= acc + segFrac || i === a.lens.length-1){
+      segU = segFrac > 0 ? (u - acc) / segFrac : 1;
+      segIdx = i; break;
+    }
+    acc += segFrac;
+  }
+  const p0 = a.pts[segIdx], p1 = a.pts[segIdx+1];
+  knobX = p0.x + (p1.x - p0.x) * segU;
+  knobY = p0.y + (p1.y - p0.y) * segU;
+  updateKnobGfx();
+  if(u >= 1){ gear = a.targetGear; inNeutral = false; shiftAnim = null; }
+}
+function svgPoint(evt){
+  const svg = $('shifterSVG');
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  const m = svg.getScreenCTM();
+  if(!m) return {x: knobX, y: knobY};
+  const p = pt.matrixTransform(m.inverse());
+  return {x: p.x, y: p.y};
+}
+function dragMove(p){
+  if(panelMode === 'GATE'){
+    const pr = projectToGate(p.x,p.y); knobX=pr.x; knobY=pr.y;
+    updateKnobGfx(); engageFromKnob();
+  } else if(panelMode === 'AUTO'){
+    knobX = prndlDetents[0].x;
+    knobY = Math.max(prndlDetents[0].y, Math.min(prndlDetents[prndlDetents.length-1].y, p.y));
+    updateKnobGfx();
+  } else if(panelMode === 'DCT'){
+    knobX = 115;
+    knobY = Math.max(prndlDetents[0].y, Math.min(prndlDetents[prndlDetents.length-1].y, p.y));
+    updateKnobGfx();
+  } else if(panelMode === 'CVT'){
+    const cx=115, cy=100, R=58;
+    const dx = p.x - cx, dy = p.y - cy;
+    const a = Math.atan2(dy, dx);
+    knobX = cx + R*Math.cos(a); knobY = cy + R*Math.sin(a);
+    cvtAngle = a*180/Math.PI;
+    updateKnobGfx();
+  }
+}
+$('shifterSVG').addEventListener('pointerdown', e => {
+  if(panelMode === 'DCT' && e.target && e.target.getAttribute && e.target.getAttribute('data-pbutton')==='1'){
+    prndl = 'P'; e.target.setAttribute('fill','#1f4a26'); refreshTransUI(); return;
+  }
+  dragging = true; $('shifterSVG').classList.add('grabbing');
+  $('shifterSVG').setPointerCapture(e.pointerId);
+  dragMove(svgPoint(e)); e.preventDefault();
+});
+$('shifterSVG').addEventListener('pointermove', e => { if(dragging) dragMove(svgPoint(e)); });
+function endDrag(){
+  if(!dragging) return; dragging=false; $('shifterSVG').classList.remove('grabbing');
+  if(panelMode === 'AUTO'){ applyAutoFromKnob(); return; }
+  if(panelMode === 'CVT'){ applyCVTFromKnob(); return; }
+  if(panelMode === 'DCT'){ applyDCTFromKnob(); return; }
+  let col=0, cd=Infinity;
+  gateCols.forEach((x,c)=>{ const d=Math.abs(knobX-x); if(d<cd){cd=d;col=c;} });
+  knobX = gateCols[col];
+  const rows = [gateTopY, gateNeutralY, gateBotY];
+  let row = gateNeutralY, rd = Infinity;
+  rows.forEach(y => { const d = Math.abs(knobY - y); if(d < rd){ rd=d; row=y; } });
+  if(row === gateTopY && (2*col+1) > gateGearCount) row = gateNeutralY;
+  if(row === gateBotY && (2*col+2) > gateGearCount) row = gateNeutralY;
+  if(row === gateTopY && !isLegalShift(2*col+1)) row = gateNeutralY;
+  if(row === gateBotY && !isLegalShift(2*col+2)) row = gateNeutralY;
+  knobY = row;
+  updateKnobGfx(); engageFromKnob();
+}
+$('shifterSVG').addEventListener('pointerup', endDrag);
+$('shifterSVG').addEventListener('pointercancel', endDrag);
+
+/* ═══ Vehicle presets ═══ */
+$('presetDzire').addEventListener('click', () => {
+  icePowerEl.value = valToLogSlider(83, ICE_BHP_MIN, ICE_BHP_MAX);
+  $('icePowerDisp').textContent = 83;
+  wEl.value = 920; $('wDisp').textContent = 920;
+  $('cd').value = 0.34; $('cdDisp').textContent = '0.34';
+  $('area').value = 2.0; $('areaDisp').textContent = '2.00';
+  if(powertrain === 'EV') document.querySelector('.mode-btn[data-pt="PHEV"]').click();
+  resetTimer();
+});
+$('presetGT').addEventListener('click', () => {
+  icePowerEl.value = valToLogSlider(600, ICE_BHP_MIN, ICE_BHP_MAX);
+  $('icePowerDisp').textContent = 600;
+  wEl.value = 1450; $('wDisp').textContent = 1450;
+  $('cd').value = 0.32; $('cdDisp').textContent = '0.32';
+  $('area').value = 2.2; $('areaDisp').textContent = '2.20';
+  if(powertrain !== 'ICE') document.querySelector('.mode-btn[data-pt="ICE"]').click();
+  resetTimer();
+});
+$('presetHyper').addEventListener('click', () => {
+  evPowerEl.value = valToLogSlider(1500*0.7457, EV_KW_MIN, EV_KW_MAX);
+  $('evPowerDisp').textContent = Math.round(evKW());
+  wEl.value = 1380; $('wDisp').textContent = 1380;
+  $('cd').value = 0.28; $('cdDisp').textContent = '0.28';
+  $('area').value = 2.0; $('areaDisp').textContent = '2.00';
+  if(powertrain !== 'EV') document.querySelector('.mode-btn[data-pt="EV"]').click();
+  resetTimer();
+});
+
+/* ═══ 0–100 and 0–200 timers ═══ */
+let timerState = 'ready', timerStart = 0, timerResult = null;
+let timer200State = 'ready', timer200Start = 0, timer200Result = null;
+function resetTimer(){
+  timerState='ready'; timerResult=null;
+  $('zeroVal').textContent = '— s'; $('zeroState').textContent='ready'; $('zeroState').className='timer-state';
+  timer200State='ready'; timer200Result=null;
+  $('zero200Val').textContent = '— s'; $('zero200State').textContent='ready'; $('zero200State').className='timer-state';
+}
+function updateTimer(now){
+  // 0-100
+  if(timerState==='ready' && speed < 1 && throttle > 0.1){
+    timerState='armed'; $('zeroState').textContent='armed'; $('zeroState').className='timer-state armed';
+  }
+  if(timerState==='armed' && speed > 1){
+    timerState='running'; timerStart = now;
+    $('zeroState').textContent='running…'; $('zeroState').className='timer-state armed';
+  }
+  if(timerState==='running' && speed >= 100){
+    timerResult = (now - timerStart)/1000; timerState='done';
+    $('zeroVal').textContent = timerResult.toFixed(2)+' s';
+    $('zeroState').textContent='done'; $('zeroState').className='timer-state done';
+  }
+  if(timerState==='running'){ $('zeroVal').textContent = ((now-timerStart)/1000).toFixed(2)+' s'; }
+  // 0-200
+  if(timer200State==='ready' && speed < 1 && throttle > 0.1){
+    timer200State='armed'; $('zero200State').textContent='armed'; $('zero200State').className='timer-state armed';
+  }
+  if(timer200State==='armed' && speed > 1){
+    timer200State='running'; timer200Start = now;
+    $('zero200State').textContent='running…'; $('zero200State').className='timer-state armed';
+  }
+  if(timer200State==='running' && speed >= 200){
+    timer200Result = (now - timer200Start)/1000; timer200State='done';
+    $('zero200Val').textContent = timer200Result.toFixed(2)+' s';
+    $('zero200State').textContent='done'; $('zero200State').className='timer-state done';
+  }
+  if(timer200State==='running'){ $('zero200Val').textContent = ((now-timer200Start)/1000).toFixed(2)+' s'; }
+}
+
+/* ═══ Audio — pulse-train V8 (real cylinder bursts) + layered EV whine ═══
+   V8 architecture:
+   - PeriodicWave "pulse train" oscillators = each cycle is a sharp impulse.
+     Firing rate = RPM × cylinders ÷ (2 × 60). For V8: RPM/15.
+     At 800 RPM idle → 53 pulses/sec — you HEAR each cylinder fire.
+     At 8000 RPM → 533 pulses/sec — blurs into a growl (like a real V8).
+   - Each pulse rings a chain of resonant peaking filters (85/180/420 Hz)
+     tuned to the "boom / body / bark" of a real exhaust. That ringing
+     between pulses is what gives the burst-y "phut-phut-phut" character.
+   - Waveshaper adds the crackly saturation of an open exhaust.
+   - Deceleration pop bus fires when high-RPM + closed throttle (backfire).
+   EV: motor + inverter + gear whine layered with subtle coil hiss.
+*/
+let audioCtx = null, sndNodes = null, sndStarted = false;
+function makePulseWave(ctx, harmonics, rolloff){
+  const real = new Float32Array(harmonics + 1);
+  const imag = new Float32Array(harmonics + 1);
+  for(let i = 1; i <= harmonics; i++) real[i] = 0.5 * Math.exp(-i * rolloff);
+  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+}
+function initSound(){
+  if(sndStarted) return; sndStarted = true;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const ctx = audioCtx;
+  const master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
+
+  /* ═══ Shared noise buffer ═══ */
+  const noiseBuf = ctx.createBuffer(1, ctx.sampleRate*2, ctx.sampleRate);
+  const nd = noiseBuf.getChannelData(0);
+  for(let i=0;i<nd.length;i++) nd[i] = (Math.random()*2-1);
+
+  /* ═══ V8 ENGINE — pulse train architecture ═══ */
+  const v8Bus = ctx.createGain(); v8Bus.gain.value = 0; v8Bus.connect(master);
+
+  const pulseWaveSharp = makePulseWave(ctx, 64, 0.012);
+  const pulseWaveSoft  = makePulseWave(ctx, 20, 0.05);
+
+  // Main cylinder pulse — this is where the "bursts" come from
+  const cylPulse = ctx.createOscillator();
+  cylPulse.setPeriodicWave(pulseWaveSharp);
+  cylPulse.frequency.value = 53;
+  const cylPulseG = ctx.createGain(); cylPulseG.gain.value = 0.55;
+  cylPulse.connect(cylPulseG);
+
+  // Sub-octave "kick" pulse — heavy thump under each firing pair
+  const cylKick = ctx.createOscillator();
+  cylKick.setPeriodicWave(pulseWaveSoft);
+  cylKick.frequency.value = 26;
+  const cylKickG = ctx.createGain(); cylKickG.gain.value = 0.4;
+  cylKick.connect(cylKickG);
+
+  // Crank rotation sub-bass (chest thump)
+  const crankSub = ctx.createOscillator();
+  crankSub.type = 'sine';
+  crankSub.frequency.value = 13;
+  const crankSubG = ctx.createGain(); crankSubG.gain.value = 0.35;
+  crankSub.connect(crankSubG);
+
+  // Exhaust roar noise (broad-band, gated by throttle)
+  const exhNoise = ctx.createBufferSource();
+  exhNoise.buffer = noiseBuf; exhNoise.loop = true;
+  const exhNoiseBP = ctx.createBiquadFilter();
+  exhNoiseBP.type='bandpass'; exhNoiseBP.frequency.value=280; exhNoiseBP.Q.value=1.1;
+  const exhNoiseG = ctx.createGain(); exhNoiseG.gain.value = 0.28;
+  exhNoise.connect(exhNoiseBP).connect(exhNoiseG);
+
+  // Idle lope modulation — makes the idle "chug" instead of flat drone
+  const lope = ctx.createOscillator();
+  lope.type = 'sine'; lope.frequency.value = 4.5;
+  const lopeG = ctx.createGain(); lopeG.gain.value = 0.35;
+  const lopeOffset = ctx.createConstantSource(); lopeOffset.offset.value = 0.65;
+  lope.connect(lopeG); lopeG.connect(exhNoiseG.gain); lopeOffset.connect(exhNoiseG.gain);
+  lopeOffset.start(); lope.start();
+
+  // Sum all V8 sources
+  const v8Mix = ctx.createGain(); v8Mix.gain.value = 1.0;
+  cylPulseG.connect(v8Mix);
+  cylKickG.connect(v8Mix);
+  crankSubG.connect(v8Mix);
+  exhNoiseG.connect(v8Mix);
+
+  // EXHAUST RESONANCE — three peaking filters ring on every pulse
+  const exhHP = ctx.createBiquadFilter();
+  exhHP.type='highpass'; exhHP.frequency.value=35;
+
+  const exhBoom = ctx.createBiquadFilter();
+  exhBoom.type='peaking'; exhBoom.frequency.value=85; exhBoom.Q.value=3.5; exhBoom.gain.value=14;
+
+  const exhBody = ctx.createBiquadFilter();
+  exhBody.type='peaking'; exhBody.frequency.value=180; exhBody.Q.value=5.5; exhBody.gain.value=10;
+
+  const exhBark = ctx.createBiquadFilter();
+  exhBark.type='peaking'; exhBark.frequency.value=420; exhBark.Q.value=8; exhBark.gain.value=6;
+
+  const exhLP = ctx.createBiquadFilter();
+  exhLP.type='lowpass'; exhLP.frequency.value=1200; exhLP.Q.value=1.2;
+
+  // Waveshaper — exhaust saturation, adds crack and grit
+  const shaper = ctx.createWaveShaper();
+  const curve = new Float32Array(2048);
+  for(let i=0;i<2048;i++){ const x=(i/1024)-1; curve[i]=Math.tanh(x*2.8); }
+  shaper.curve = curve; shaper.oversample='4x';
+
+  v8Mix.connect(exhHP).connect(exhBoom).connect(exhBody).connect(exhBark).connect(exhLP).connect(shaper).connect(v8Bus);
+
+  // POP / CRACKLE bus — deceleration backfires (high RPM, closed throttle)
+  const popBus = ctx.createGain(); popBus.gain.value = 0; popBus.connect(v8Bus);
+  const popNoise = ctx.createBufferSource();
+  popNoise.buffer = noiseBuf; popNoise.loop = true;
+  const popBP = ctx.createBiquadFilter();
+  popBP.type='bandpass'; popBP.frequency.value=650; popBP.Q.value=3.5;
+  const popShaper = ctx.createWaveShaper();
+  const popCurve = new Float32Array(1024);
+  for(let i=0;i<1024;i++){ const x=(i/512)-1; popCurve[i]=Math.tanh(x*5); }
+  popShaper.curve = popCurve; popShaper.oversample='2x';
+  popNoise.connect(popBP).connect(popShaper).connect(popBus);
+
+  // Start all V8 sources
+  cylPulse.start(); cylKick.start(); crankSub.start(); exhNoise.start(); popNoise.start();
+
+  /* ═══ EV MOTOR — layered whine ═══ */
+  const evBus = ctx.createGain(); evBus.gain.value = 0; evBus.connect(master);
+
+  const motorTone = ctx.createOscillator(); motorTone.type='sawtooth'; motorTone.frequency.value=200;
+  const motorToneG = ctx.createGain(); motorToneG.gain.value=0.18;
+  motorTone.connect(motorToneG);
+
+  const invWhine = ctx.createOscillator(); invWhine.type='triangle'; invWhine.frequency.value=1200;
+  const invWhineG = ctx.createGain(); invWhineG.gain.value=0.10;
+  invWhine.connect(invWhineG);
+
+  const gearWhine = ctx.createOscillator(); gearWhine.type='sawtooth'; gearWhine.frequency.value=600;
+  const gearWhineG = ctx.createGain(); gearWhineG.gain.value=0.06;
+  gearWhine.connect(gearWhineG);
+
+  const motorRumble = ctx.createOscillator(); motorRumble.type='triangle'; motorRumble.frequency.value=80;
+  const motorRumbleG = ctx.createGain(); motorRumbleG.gain.value=0.14;
+  motorRumble.connect(motorRumbleG);
+
+  const evMix = ctx.createGain(); evMix.gain.value=1.0;
+  motorToneG.connect(evMix); invWhineG.connect(evMix);
+  gearWhineG.connect(evMix); motorRumbleG.connect(evMix);
+
+  const evHP = ctx.createBiquadFilter(); evHP.type='highpass'; evHP.frequency.value=60;
+  const evBP = ctx.createBiquadFilter(); evBP.type='bandpass'; evBP.frequency.value=800; evBP.Q.value=2.5;
+  evMix.connect(evHP).connect(evBP).connect(evBus);
+
+  const evHiss = ctx.createBufferSource(); evHiss.buffer = noiseBuf; evHiss.loop = true;
+  const hissBP = ctx.createBiquadFilter(); hissBP.type='bandpass'; hissBP.frequency.value=2400; hissBP.Q.value=3;
+  const hissG = ctx.createGain(); hissG.gain.value = 0.04;
+  evHiss.connect(hissBP).connect(hissG).connect(evBus);
+
+  motorTone.start(); invWhine.start(); gearWhine.start(); motorRumble.start(); evHiss.start();
+
+  sndNodes = {
+    master, v8Bus, evBus, popBus,
+    cylPulse, cylPulseG, cylKick, cylKickG, crankSub, crankSubG,
+    exhNoiseBP, exhNoiseG, exhBoom, exhBody, exhBark, exhLP,
+    popBP, lope,
+    motorTone, motorToneG, invWhine, invWhineG,
+    gearWhine, gearWhineG, motorRumble, motorRumbleG, evBP
+  };
+}
+
+let _popScheduleT = 0;
+function updateSound(rpm, throttle, src){
+  if(!sndNodes) return;
+  const n = sndNodes, t = audioCtx.currentTime;
+
+  // V8 firing: RPM × 8 cyls ÷ (2 × 60) = RPM ÷ 15
+  const fireHz  = Math.max(30, rpm / 15);
+  const crankHz = Math.max(8, rpm / 60);
+  const rpmFrac = Math.min(1, rpm / 8000);
+  // Throttle now only adds *bark/aggression* on top of RPM-driven base
+  const bark = Math.min(1, throttle * 1.1);
+
+  // Pulse train frequencies — the actual "bursts"
+  n.cylPulse.frequency.setTargetAtTime(fireHz, t, 0.025);
+  n.cylKick.frequency.setTargetAtTime(fireHz * 0.5, t, 0.035);
+  n.crankSub.frequency.setTargetAtTime(crankHz, t, 0.04);
+
+  // Pulse gain rises with RPM (louder revs = louder bursts, even coasting)
+  const idleLope = Math.max(0, 1 - rpmFrac * 3);
+  n.cylKickG.gain.setTargetAtTime(0.20 + idleLope * 0.40 + rpmFrac * 0.25, t, 0.06);
+  n.cylPulseG.gain.setTargetAtTime(0.35 + rpmFrac * 0.50 + bark * 0.20, t, 0.04);
+  n.crankSubG.gain.setTargetAtTime(0.25 + rpmFrac * 0.35 + bark * 0.15, t, 0.05);
+  n.lope.frequency.setTargetAtTime(3.5 + rpmFrac * 5, t, 0.15);
+
+  // Resonant filters mostly track RPM (exhaust opens up as revs rise)
+  n.exhBoom.frequency.setTargetAtTime(72 + fireHz * 0.25, t, 0.08);
+  n.exhBody.frequency.setTargetAtTime(150 + fireHz * 0.35 + bark * 60, t, 0.06);
+  n.exhBark.frequency.setTargetAtTime(320 + fireHz * 0.5 + bark * 180, t, 0.05);
+  n.exhBark.gain.setTargetAtTime(3 + rpmFrac * 9 + bark * 4, t, 0.08);
+  n.exhLP.frequency.setTargetAtTime(700 + rpmFrac * 2400 + bark * 1200, t, 0.05);
+
+  // Exhaust roar noise — RPM dominant, throttle just sharpens it
+  n.exhNoiseBP.frequency.setTargetAtTime(220 + fireHz * 0.4 + bark * 300, t, 0.06);
+  n.exhNoiseG.gain.setTargetAtTime(0.10 + rpmFrac * 0.42 + bark * 0.18, t, 0.06);
+
+  // DECEL POP — high RPM + closed throttle = crackly backfire
+  const popActive = (rpm > 3500 && throttle < 0.08 && src === 'ICE') ? 1 : 0;
+  n.popBP.frequency.setTargetAtTime(500 + fireHz * 0.35 + Math.random() * 300, t, 0.02);
+  const popIntensity = popActive * 0.09 * Math.min(1, (rpm - 3500) / 3500);
+  if(popActive && t > _popScheduleT){
+    n.popBus.gain.cancelScheduledValues(t);
+    n.popBus.gain.setValueAtTime(popIntensity * (1.2 + Math.random() * 0.8), t);
+    n.popBus.gain.exponentialRampToValueAtTime(0.001, t + 0.03 + Math.random() * 0.04);
+    _popScheduleT = t + 0.04 + Math.random() * 0.09;
+  } else if(!popActive){
+    n.popBus.gain.setTargetAtTime(0, t, 0.05);
+  }
+
+  // EV — motor tone rises with RPM
+  const motorHz = 200 + rpmFrac * 1800;
+  n.motorTone.frequency.setTargetAtTime(motorHz, t, 0.03);
+  n.invWhine.frequency.setTargetAtTime(motorHz * 4 + 300, t, 0.04);
+  n.gearWhine.frequency.setTargetAtTime(motorHz * 2.8, t, 0.03);
+  n.motorRumble.frequency.setTargetAtTime(60 + rpmFrac * 60, t, 0.05);
+  n.evBP.frequency.setTargetAtTime(motorHz * 2 + bark * 300, t, 0.05);
+  n.gearWhineG.gain.setTargetAtTime(0.03 + rpmFrac * 0.12 + bark * 0.06, t, 0.06);
+  n.invWhineG.gain.setTargetAtTime(0.04 + rpmFrac * 0.16, t, 0.05);
+
+  // Bus volumes — RPM DOMINANT. Throttle only adds ~15% on top.
+  // Coasting at high RPM stays LOUD (like a real engine braking down from redline).
+  const v8Vol = src === 'ICE' ? (0.06 + rpmFrac * 0.55 + bark * 0.15) : 0;
+  const evVol = src === 'EV'  ? (0.03 + rpmFrac * 0.22 + bark * 0.06) : 0;
+  n.v8Bus.gain.setTargetAtTime(v8Vol, t, 0.06);
+  n.evBus.gain.setTargetAtTime(evVol, t, 0.06);
+  n.master.gain.setTargetAtTime(0.7, t, 0.1);
+}
+
+/* ═══ Init defaults ═══ */
+evPowerEl.value = valToLogSlider(300, EV_KW_MIN, EV_KW_MAX);
+icePowerEl.value = valToLogSlider(300, ICE_BHP_MIN, ICE_BHP_MAX);
+$('evPowerDisp').textContent = Math.round(evKW());
+$('icePowerDisp').textContent = Math.round(iceBHP());
+applyPowertrainSpec();
+
+$('lHead').addEventListener('click', ()=>{ lights.head=!lights.head; if(!lights.head) lights.beam=false; renderLights(); });
+$('lBeam').addEventListener('click', ()=>{ lights.beam=!lights.beam; if(lights.beam) lights.head=true; renderLights(); });
+$('lFog').addEventListener('click',  ()=>{ lights.fog=!lights.fog; renderLights(); });
+$('lTurnL').addEventListener('click',()=>{ lights.left=!lights.left; lights.right=false; renderLights(); });
+$('lTurnR').addEventListener('click',()=>{ lights.right=!lights.right; lights.left=false; renderLights(); });
+$('lHaz').addEventListener('click',  ()=>{ lights.haz=!lights.haz; renderLights(); });
+renderLights();
+refreshTransUI();
+
+/* ═══════════════════════════ MAIN LOOP ═══════════════════════════ */
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.05, (now-last)/1000); last = now;
+  const tlMul = +$('timelapse').value;
+  const simDt = dt * tlMul;
+  simTime += simDt;
+  tickShiftAnim(now);
+
+  const accelKey = transMode === 'MANUAL' ? pressed('arrowup')   : pressed('w','arrowup');
+  const brakeKey = transMode === 'MANUAL' ? pressed('arrowdown') : pressed('s','arrowdown');
+  const leftKey  = pressed('a','arrowleft');
+  const rightKey = pressed('d','arrowright');
+
+  if(cruiseOn && brakeKey) cruiseOn = false;
+  if(throttleHoldOn && brakeKey){ throttleHoldOn = false; $('thrHoldToggle').textContent='engage'; $('thrHoldToggle').style.color='#c0392b'; }
+  let cruiseThrottle = null;
+  if(cruiseOn){
+    const err = cruiseTarget - speed;
+    cruiseThrottle = Math.max(0, Math.min(1, 0.15 + err*0.08));
+  }
+  let accelTarget = cruiseThrottle !== null ? cruiseThrottle
+                  : throttleHoldOn ? heldThrottle()
+                  : (accelKey?1:0);
+  if(!engineOn) accelTarget = 0;
+  throttle += (accelTarget - throttle) * Math.min(1, dt*6);
+  brake    += ((brakeKey?1:0)-brake)   * Math.min(1, dt*8);
+  steer    += (((rightKey?1:0)-(leftKey?1:0))-steer) * Math.min(1, dt*5);
+
+  $('kW').classList.toggle('active', accelKey);
+  $('kS').classList.toggle('active', brakeKey);
+  $('kA').classList.toggle('active', leftKey);
+  $('kD').classList.toggle('active', rightKey);
+
+  const srcGuess = powertrain === 'PHEV' ? phevSource : powertrain;
+  const bhp = srcGuess === 'EV' ? evKW()/0.7457 : iceBHP();
+  const weight = +wEl.value;
+  const kW = bhp * 0.7457;
+  const pw = bhp / (weight/1000);
+
+  const topEst = estimateTopSpeed(kW, weight);
+  $('topVal').textContent = Math.round(topEst) + ' km/h';
+  GEAR_TOP = buildGears(topEst);
+  if(gear > GEAR_TOP.length) gear = GEAR_TOP.length;
+  $('gearMax').textContent = GEAR_TOP.length;
+  if(transMode === 'MANUAL' && GEAR_TOP.length !== gateGearCount){ buildGate(); engageFromKnob(); }
+  // Live ratio readout: spread, first-gear top, RPM-drop-per-upshift
+  const rpmDropPct = Math.round((1 - 1/Math.pow(GEAR_SPREAD, 1/Math.max(1,GEAR_TOP.length-1))) * 100);
+  $('gearSpreadInfo').textContent = GEAR_SPREAD.toFixed(2) + '× spread · 1st ' + Math.round(GEAR_TOP[0]) + ' km/h · −' + rpmDropPct + '% per shift';
+
+  const desiredMax = Math.max(60, Math.ceil((topEst*1.05)/20)*20);
+  if(desiredMax !== MAX_SPEED_DISP) rebuildSpeedTicks(desiredMax);
+
+  const v_ms = speed/3.6;
+  const currentRpm = (speed / GEAR_TOP[gear-1]) * REDLINE_RPM;
+  if(powertrain === 'PHEV'){
+    if(phevSource === 'EV'){ if(battery < 3 || throttle > 0.40) phevSource = 'ICE'; }
+    else { if(battery > 15 && throttle <= 0.40) phevSource = 'EV'; }
+  }
+  const effSource = powertrain === 'PHEV' ? phevSource : powertrain;
+  const eta_use = (effSource === 'EV') ? ETA : 0.82;
+  const powerFactor = (effSource === 'EV') ? 1.0 : powerCurve(currentRpm / REDLINE_RPM);
+  const battAvail = (effSource === 'EV') ? (battery > 0.05 ? 1 : 0) : 1;
+  const autoNeutral = (transMode !== 'MANUAL') && (prndl === 'P' || prndl === 'N');
+  const driveConnected = !(transMode === 'MANUAL' && inNeutral) && !autoNeutral;
+  const isReverse = (transMode !== 'MANUAL') && prndl === 'R';
+  const engineMul = (engineOn && !engineBlown) ? 1 : 0;
+  const driveSign = isReverse ? -1 : 1;
+  let shiftCutMul = 1;
+  if(shiftCooldown > 0 && transMode !== 'CVT'){
+    const cutMax = transMode === 'DCT' ? 0.4 : 0.95;
+    shiftCutMul = 1 - cutMax * Math.min(1, shiftCooldown * 6);
+  }
+  if(transMode === 'MANUAL' && shiftAnim) shiftCutMul = 0;
+
+  const F_drive_power = driveSign * (kW*1000*throttle*eta_use*powerFactor*battAvail*engineMul*shiftCutMul*(driveConnected?1:0)) / Math.max(Math.abs(v_ms), 1.5);
+  const F_traction_max = MU * weight * G;
+  const F_drive = Math.sign(F_drive_power) * Math.min(Math.abs(F_drive_power), F_traction_max);
+  const F_drag = DRAG_K() * v_ms * v_ms;
+  const F_rr   = (v_ms > 0.1) ? CRR * weight * G : 0;
+  const F_brake = brake * MU * weight * G;
+  let F_coast = 0;
+  if(throttle < 0.05 && v_ms > 0.5 && driveConnected && !(transMode === 'MANUAL' && shiftAnim)){
+    const gearTopMS = GEAR_TOP[gear-1] / 3.6;
+    const rpmFrac = Math.min(1, v_ms / gearTopMS);
+    const evBoost = (effSource === 'EV') ? 1.6 : 1.0;
+    F_coast = (120 + 480 * rpmFrac) * evBoost;
+  }
+  let F_creep = 0;
+  if(engineOn && driveConnected && !brakeKey && !isReverse){
+    const creepKmh = gear * IDLE_KMH_PER_GEAR;
+    const creep_ms = creepKmh / 3.6;
+    if(v_ms < creep_ms){ F_creep = (creep_ms - v_ms) * weight * 2.5; }
+  }
+  let F_lug = 0;
+  if(!inNeutral && effSource === 'ICE' && gear > 1 && v_ms > 1){
+    const projRpm = (speed / GEAR_TOP[gear-1]) * REDLINE_RPM;
+    const LUG_RPM = 1200;
+    if(projRpm < LUG_RPM){
+      const lugFrac = (LUG_RPM - projRpm) / LUG_RPM;
+      F_lug = lugFrac * lugFrac * 0.35 * MU * weight * G;
+    }
+  }
+
+  const F_net = F_drive + F_creep - F_drag - F_rr - F_brake - F_coast - F_lug;
+  let new_v = v_ms + (F_net/weight)*dt;
+  if(new_v < 0) new_v = 0;
+  speed = new_v*3.6;
+
+  shiftCooldown = Math.max(0, shiftCooldown - dt);
+  let rpm = (speed / GEAR_TOP[gear-1]) * REDLINE_RPM;
+  if(transMode === 'AUTO' || transMode === 'DCT'){
+    if(prndl === 'L'){ gear = 1; }
+    else if(prndl === 'D'){
+      // Hold ALL upshifts until 6000+ RPM — pure sport-mode behavior.
+      // Full throttle stretches even further to 7500 RPM.
+      const upRpm = 6000 + throttle * 1500;
+      const dnRpm = transMode === 'DCT' ? 2200 + throttle * 2200 : 1800 + throttle * 2400;
+      const dThr = throttle - lastAutoThrottle;
+      lastAutoThrottle += (throttle - lastAutoThrottle) * Math.min(1, dt*4);
+      if(dThr > 0.35 && gear > 1 && shiftCooldown === 0){
+        let target = gear;
+        while(target > 1){
+          const r = (speed / GEAR_TOP[target-2]) * REDLINE_RPM;
+          if(r < MAX_RPM*1000 * 0.92){ target--; } else break;
+        }
+        if(target < gear){
+          gear = target;
+          shiftCooldown = transMode === 'DCT' ? 0.08 : 0.18;
+          rpm = (speed / GEAR_TOP[gear-1]) * REDLINE_RPM;
+        }
+      } else if(shiftCooldown === 0){
+        const cdUp   = transMode === 'DCT' ? 0.08 : (0.55 - throttle*0.35);
+        const cdDown = transMode === 'DCT' ? 0.08 : (0.35 - throttle*0.20);
+        if(rpm > upRpm && gear < GEAR_TOP.length){
+          gear++; shiftCooldown = cdUp;
+          rpm = (speed / GEAR_TOP[gear-1]) * REDLINE_RPM;
+        } else if(rpm < dnRpm && gear > 1){
+          const lowerRpm = (speed / GEAR_TOP[gear-2]) * REDLINE_RPM;
+          if(lowerRpm < upRpm * 0.85){ gear--; shiftCooldown = cdDown; rpm = lowerRpm; }
+        }
+      }
+    } else if(prndl === 'R'){ gear = 1; }
+  } else if(transMode === 'CVT'){
+    if(prndl === 'D' || prndl === 'L' || prndl === 'R'){
+      // CVT holds a target RPM instead of shifting — floor at 6000 to match AUTO/DCT.
+      const targetRpm = effSource === 'EV' ? 800 + throttle * 7000 : 6000 + throttle * 1500;
+      const targetRatio = (speed * REDLINE_RPM) / Math.max(targetRpm, 100);
+      const minRatio = GEAR_TOP[0] * 0.9;
+      const maxRatio = GEAR_TOP[GEAR_TOP.length - 1];
+      const clampedTarget = Math.max(minRatio, Math.min(maxRatio, targetRatio));
+      cvtRatioKmh += (clampedTarget - cvtRatioKmh) * Math.min(1, dt * 3.5);
+      rpm = (speed / Math.max(cvtRatioKmh, 1)) * REDLINE_RPM;
+      let best=1, bd=Infinity;
+      for(let i=0;i<GEAR_TOP.length;i++){ const d = Math.abs(GEAR_TOP[i] - cvtRatioKmh); if(d < bd){ bd = d; best = i+1; } }
+      gear = best;
+      if(speed < 1 && engineOn) rpm = Math.max(rpm, IDLE_RPM_ICE + throttle * (targetRpm - IDLE_RPM_ICE));
+    }
+  } else {
+    if(inNeutral){
+      const target = effSource === 'EV' ? throttle * MAX_RPM*1000 * 0.6 : IDLE_RPM_ICE + throttle * (MAX_RPM*1000 - IDLE_RPM_ICE);
+      freeRev += (target - freeRev) * Math.min(1, dt*4);
+      rpm = freeRev;
+    } else { freeRev = rpm; }
+  }
+
+  const HARD_LIMIT = MAX_RPM*1000;
+  if(!engineBlown && engineOn && rpm > HARD_LIMIT){
+    const over = (rpm - HARD_LIMIT) / 1000;
+    const sev = effSource === 'EV' ? 0.6 : 1.0;
+    engineHealth -= sev * (8*over + 0.5*over*over) * dt;
+    if(engineHealth <= 0){
+      engineHealth = 0; engineBlown = true; engineOn = false;
+      const b = $('engineBtn'); b.textContent = 'BLOWN — RESET'; b.style.background = '#111';
+    }
+  }
+  const manualNeutral = (transMode === 'MANUAL' && inNeutral);
+  if(rpm > MAX_RPM*1000) rpm = MAX_RPM*1000;
+  if(engineOn && !manualNeutral && driveConnected && rpm < IDLE_RPM_ICE && effSource !== 'EV') rpm = IDLE_RPM_ICE;
+  if(speed < 0.5 && !manualNeutral){
+    if(effSource === 'EV') rpm = engineOn ? (throttle > 0.1 ? 1000*throttle*4 : 0) : 0;
+    else rpm = engineOn ? (IDLE_RPM_ICE + throttle*5000) : 0;
+  }
+  if(!engineOn) rpm = 0;
+
+  // Spring-damper needle physics — real analog gauge feel with velocity + overshoot
+  // F = -k(x - target) - c*v ; sub-step to stay stable at high stiffness
+  const subSteps = 3;
+  const sdt = dt / subSteps;
+  for(let i=0;i<subSteps;i++){
+    const aRpm = (rpm - dispRpm) * RPM_SPRING - dispRpmVel * RPM_DAMP;
+    dispRpmVel += aRpm * sdt;
+    dispRpm    += dispRpmVel * sdt;
+    const aSpd = (speed - dispSpeed) * SPD_SPRING - dispSpeedVel * SPD_DAMP;
+    dispSpeedVel += aSpd * sdt;
+    dispSpeed    += dispSpeedVel * sdt;
+  }
+  // Micro-jitter — tacho needle vibrates slightly with engine firings (real-car detail)
+  const rpmJitter = (rpm > 200 && effSource === 'ICE') ? (Math.random()-0.5) * Math.min(80, rpm*0.012) : 0;
+  setNeedle('speedNeedle', dispSpeed/MAX_SPEED_DISP);
+  setNeedle('tachoNeedle', ((dispRpm + rpmJitter)/1000)/MAX_RPM);
+  updateLedRing('tachoLeds', (dispRpm/1000)/MAX_RPM);
+  updateLedRing('speedLeds', dispSpeed/MAX_SPEED_DISP);
+  $('speedVal').textContent = Math.round(speed);
+  $('rpmVal').textContent = Math.round(rpm).toLocaleString();
+  $('thrVal').textContent = Math.round(throttle*100)+'%';
+  $('pwrVal').textContent = Math.round(kW*throttle)+' kW';
+  $('pwVal').textContent = pw.toFixed(0)+' bhp/t';
+  const gearLabel = manualNeutral ? 'N' : gear;
+  $('gearVal').textContent = gearLabel;
+  const sp = $('spGear');
+  if(sp){ sp.textContent = gearLabel; sp.classList.toggle('neutral', manualNeutral); }
+  const bar = $('gearBar');
+  if(bar.children.length !== GEAR_TOP.length){
+    bar.innerHTML = '';
+    for(let i=0;i<GEAR_TOP.length;i++){ const p = document.createElement('div'); p.className = 'gear-pip'; bar.appendChild(p); }
+  }
+  for(let i=0;i<GEAR_TOP.length;i++) bar.children[i].classList.toggle('on', !manualNeutral && i < gear);
+
+  $('engHealthVal').textContent = Math.round(engineHealth) + '%';
+  const ehs = $('engHealthState');
+  if(engineBlown){ ehs.textContent = 'BLOWN'; ehs.className = 'timer-state armed'; $('engHealthVal').style.color='#c0392b'; }
+  else if(engineHealth < 40){ ehs.textContent = 'CRITICAL'; ehs.className = 'timer-state armed'; $('engHealthVal').style.color='#e67e22'; }
+  else if(engineHealth < 80){ ehs.textContent = 'damaged'; ehs.className = 'timer-state'; $('engHealthVal').style.color='#f1c40f'; }
+  else { ehs.textContent = 'nominal'; ehs.className = 'timer-state done'; $('engHealthVal').style.color=''; }
+
+  /* Battery + thermals */
+  const powerOut = kW * throttle;
+  const packKWh = +$('pack').value;
+  const usingEV = (powertrain === 'EV') || (powertrain === 'PHEV' && effSource === 'EV');
+  const drainPerSec = usingEV ? (powerOut / 3600) : 0;
+  const regenPerSec = (usingEV && brake>0.05 && v_ms>1) ? (Math.min(50, weight*v_ms*brake*0.5/1000)/3600) : 0;
+  battery = Math.max(0, Math.min(100, battery - (drainPerSec/packKWh)*100*simDt + (regenPerSec/packKWh)*100*simDt));
+  tripEnergyKWh   += (drainPerSec - regenPerSec) * simDt;
+  tripDistanceKm  += (speed/3600) * simDt;
+  const usingICE = (powertrain === 'ICE') || (powertrain === 'PHEV' && effSource === 'ICE');
+  if(usingICE){ tripFuelL += (powerOut/3600) * BSFC_L_PER_KWH * simDt; }
+
+  motorTemp += (powerOut*0.045 - (motorTemp - AMBIENT)*0.15) * dt;
+  motorTemp = Math.max(AMBIENT, motorTemp);
+  invTemp += (powerOut*0.04 - (invTemp - AMBIENT)*0.20) * dt;
+  invTemp = Math.max(AMBIENT, invTemp);
+  tireTemp += ((throttle*2.5 + brake*5 + v_ms*0.03) - (tireTemp - AMBIENT)*0.10) * dt;
+  tireTemp = Math.max(AMBIENT-5, tireTemp);
+
+  const vals = { batt: battery, mot: motorTemp, inv: invTemp, tire: tireTemp };
+  MINI.forEach(m => {
+    const v = vals[m.id];
+    const frac = (v - m.min) / (m.max - m.min);
+    let col = null;
+    if(m.id === 'batt') col = v < 20 ? '#c0392b' : (v < 40 ? '#e67e22' : '#2a8f3e');
+    else col = frac > (m.redFrom || 0.8) ? '#c0392b' : (frac > 0.55 ? '#e67e22' : '#3498db');
+    setMiniNeedle(m.id, frac, col);
+    $(`mini_${m.id}_val`).textContent = m.id==='batt' ? v.toFixed(1) : Math.round(v);
+  });
+
+  /* Live force gauges (scale dynamically) */
+  const forces = { fdrive: Math.abs(F_drive), fdrag: F_drag, froll: F_rr };
+  const forceMax = Math.max(2000, F_traction_max);
+  ['fdrive','fdrag','froll'].forEach(id => {
+    setMiniNeedle(id, forces[id] / forceMax, FORCE_GAUGES.find(g=>g.id===id).color);
+    $(`mini_${id}_val`).textContent = Math.round(forces[id]).toLocaleString();
+  });
+
+  $('cruiseVal').textContent = cruiseOn ? (cruiseTarget+' km/h') : 'OFF';
+  $('cruiseState').textContent = cruiseOn ? 'engaged · brake to cancel' : 'C set · [ / ] adj';
+  $('cruiseState').className = 'timer-state' + (cruiseOn ? ' done' : '');
+  if(tripDistanceKm > 0.05){
+    const whkmRaw = Math.max(0, (tripEnergyKWh / tripDistanceKm) * 1000);
+    dispWhKm = (dispWhKm === null) ? whkmRaw : dispWhKm + (whkmRaw - dispWhKm) * Math.min(1, simDt*0.5);
+    $('effVal').textContent = Math.round(dispWhKm) + ' Wh/km';
+  } else { dispWhKm = null; $('effVal').textContent = '— Wh/km'; }
+  $('effDist').textContent = tripDistanceKm.toFixed(2) + ' km';
+  if(powertrain === 'PHEV'){
+    if(tripDistanceKm > 0.05 && tripFuelL > 0.005){
+      const kmplRaw = tripDistanceKm / tripFuelL;
+      dispKmpl = (dispKmpl === null) ? kmplRaw : dispKmpl + (kmplRaw - dispKmpl) * Math.min(1, simDt*0.5);
+      $('kmplVal').textContent = dispKmpl.toFixed(1) + ' km/l';
+    } else { dispKmpl = null; $('kmplVal').textContent = '— km/l'; }
+    $('fuelUsed').textContent = tripFuelL.toFixed(2) + ' L';
+    $('phevSourceVal').textContent = phevSource + ' mode';
+  }
+
+  /* Battery & speed history */
+  if(battHistory.length === 0 || simTime - battHistory[battHistory.length-1].t > 0.5){
+    battHistory.push({t: simTime, pct: battery});
+    if(battHistory.length > HIST_MAX) battHistory.shift();
+    const t0 = battHistory[0].t;
+    const tSpan = Math.max(1, simTime - t0);
+    const pts = battHistory.map(p => {
+      const x = ((p.t - t0)/tSpan) * 600;
+      const y = 80 - (p.pct/100) * 76 - 2;
+      return x.toFixed(1)+','+y.toFixed(1);
+    }).join(' ');
+    $('battLine').setAttribute('points', pts);
+    $('battLine').setAttribute('stroke', battery < 20 ? '#c0392b' : '#2a8f3e');
+  }
+  if(speedHistory.length === 0 || simTime - speedHistory[speedHistory.length-1].t > 0.1){
+    speedHistory.push({t: simTime, v: speed});
+    if(speedHistory.length > HIST_MAX) speedHistory.shift();
+    const t0 = speedHistory[0].t;
+    const tSpan = Math.max(1, simTime - t0);
+    const vMax = Math.max(50, Math.max(...speedHistory.map(p=>p.v)));
+    const pts = speedHistory.map(p => {
+      const x = ((p.t - t0)/tSpan) * 600;
+      const y = 80 - (p.v / vMax) * 76 - 2;
+      return x.toFixed(1)+','+y.toFixed(1);
+    }).join(' ');
+    $('speedLine').setAttribute('points', pts);
+  }
+  $('traceVal').textContent = Math.round(speed) + ' km/h · ' + simTime.toFixed(1) + ' s';
+  const mm = Math.floor(simTime/60), ss = Math.floor(simTime%60).toString().padStart(2,'0');
+  $('histVal').textContent = battery.toFixed(1)+'% · '+mm+':'+ss;
+
+  updateTimer(now);
+  updateSound(rpm, throttle, effSource === 'ICE' ? 'ICE' : 'EV');
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
